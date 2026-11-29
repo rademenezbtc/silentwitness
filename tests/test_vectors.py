@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from silentwitness import reference, vectors
 from silentwitness.cases import get_suite
 from silentwitness.model import Expect
@@ -18,13 +20,16 @@ def test_bip375_suite_shape():
     assert all(c.source == f"bip375-v{raw['version']}" for c in cases)
 
 
-def test_reference_validator_agrees_with_every_vector():
-    """Calibrates the judge: the vendored reference validator must accept every
-    valid vector and reject every invalid one."""
-    for c in get_suite("bip375"):
+@pytest.mark.parametrize("vector_set", vectors.versions("bip375"))
+def test_reference_validator_agrees_with_every_vector(vector_set):
+    """Calibrates the judge: each vector set's reference validator (the official one,
+    or the copy its manifest entry names) must accept every valid vector and reject
+    every invalid one."""
+    for c in get_suite("bip375", vector_set):
+        assert reference.vector_set_of(c.source) == vector_set
         checks = tuple(c.meta.get("checks", reference.CHECKS))
-        ok, msg = reference.validate(c.psbt, checks)
-        assert ok is (c.expect is Expect.SIGN), f"{c.id}: {msg}"
+        ok, msg = reference.validate(c.psbt, checks, vector_set=vector_set)
+        assert ok is (c.expect is Expect.SIGN), f"{vector_set} {c.id}: {msg}"
 
 
 def test_extended_vectors_are_pinned_and_marked_unofficial():

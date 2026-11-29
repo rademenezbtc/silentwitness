@@ -84,10 +84,16 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
     vector_set = _vector_set(cases, args.vectors)
     if vector_set and vector_set.get("status") != "official":
+        judged = (
+            f"its vectors are judged with the reference validator from the same commit"
+            f" ({vector_set['validator']})"
+            if vector_set.get("validator")
+            else "the judge's reference validator is pinned to the official version, so check"
+            " any disagreement against the new vectors before calling it a bug"
+        )
         print(
             f"note: {vector_set['name']} is {vector_set.get('status', 'unofficial')}, not merged in"
-            " bitcoin/bips; the judge's reference validator is pinned to the official version,"
-            " so check any disagreement against the new vectors before calling it a bug.",
+            f" bitcoin/bips; {judged}.",
             file=sys.stderr,
         )
 

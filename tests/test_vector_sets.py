@@ -25,8 +25,8 @@ def test_version_spellings(spec):
 
 
 def test_unknown_version_names_the_pinned_ones():
-    with pytest.raises(vectors.UnknownVectorSet, match=r"bip375@1\.2\.0.*pinned: bip375@1\.1\.1"):
-        vectors.resolve("bip375@1.2.0")
+    with pytest.raises(vectors.UnknownVectorSet, match=r"bip375@9\.9.*pinned: bip375@1\.1\.1"):
+        vectors.resolve("bip375@9.9")
 
 
 def test_every_bip375_version_lives_in_its_own_folder():
@@ -86,33 +86,33 @@ def test_draft_set_added_next_to_the_official_one(tmp_path, monkeypatch):
     root = tmp_path / "vectors"
     shutil.copytree(vectors.vectors_dir(), root)
     raw = json.loads(vectors.load(OFFICIAL))
-    raw["version"] = "1.2.0"
+    raw["version"] = "1.9.9-test"
     raw["valid"].append({"description": "can finalize: new case", "psbt": "cHNidP8BAAo="})
     data = json.dumps(raw).encode()
-    (root / "bip375" / "v1.2.0").mkdir()
-    (root / "bip375" / "v1.2.0" / "bip375_test_vectors.json").write_bytes(data)
+    (root / "bip375" / "v1.9.9-test").mkdir()
+    (root / "bip375" / "v1.9.9-test" / "bip375_test_vectors.json").write_bytes(data)
     m = json.loads((root / "MANIFEST.json").read_text())
-    m["files"]["bip375@1.2.0"] = {
-        "path": "bip375/v1.2.0/bip375_test_vectors.json",
+    m["files"]["bip375@1.9.9-test"] = {
+        "path": "bip375/v1.9.9-test/bip375_test_vectors.json",
         "upstream": "https://github.com/example/bips",
         "commit": "a" * 40,
         "upstream_path": "bip-0375/bip375_test_vectors.json",
         "sha256": hashlib.sha256(data).hexdigest(),
-        "version": "1.2.0",
+        "version": "1.9.9-test",
         "status": "draft",
     }
     (root / "MANIFEST.json").write_text(json.dumps(m))
     monkeypatch.setenv("SILENTWITNESS_VECTORS", str(root))
 
-    assert vectors.versions("bip375") == [OFFICIAL, "bip375@1.2.0"]
+    assert vectors.versions("bip375") == [OFFICIAL, "bip375@1.2.0", "bip375@1.9.9-test"]
     assert vectors.resolve("bip375") == OFFICIAL  # adding a draft does not move the default
     assert all(ok for _, ok, _ in vectors.verify_all())
-    assert diff(OFFICIAL, "bip375@1.2.0").summary()["added"] == 1
+    assert diff(OFFICIAL, "bip375@1.9.9-test").summary()["added"] == 1
     from silentwitness.cases.baseline import bip375_cases
 
-    cases = bip375_cases("bip375@1.2.0")
-    assert len(cases) == 45 and {c.source for c in cases} == {"bip375-v1.2.0"}
-    assert vectors.describe("bip375@1.2.0")["status"] == "draft"
+    cases = bip375_cases("bip375@1.9.9-test")
+    assert len(cases) == 45 and {c.source for c in cases} == {"bip375-v1.9.9-test"}
+    assert vectors.describe("bip375@1.9.9-test")["status"] == "draft"
 
 
 def test_versions_sort_numerically():
@@ -177,3 +177,35 @@ def test_cli_rejects_an_unpinned_vector_set(capsys):
 
     assert main(["list", "--vectors", "bip375@9.9"]) == 2
     assert "pinned: bip375@1.1.1" in capsys.readouterr().err
+
+
+def test_each_vector_set_is_judged_by_its_own_validator():
+    from silentwitness import reference
+
+    assert reference.validator_for("bip375@1.2.0") == (
+        "third_party/bip375_validators/v1.2.0/validator"
+    )
+    assert reference.validator_for(OFFICIAL) is None
+    assert reference.vector_set_of("bip375-v1.2.0") == "bip375@1.2.0"
+    assert reference.vector_set_of("bip375-v1.1.1") == OFFICIAL
+    assert reference.vector_set_of("silentwitness-attacks-v0") is None
+    assert reference.vector_set_of("bip375-v0.0.1") is None  # not pinned: official validator
+
+    # A taproot input signed with SIGHASH_DEFAULT: valid in v1.2.0, which the official
+    # validator rejects. Both validators load side by side in one process.
+    (v08,) = [c for c in get_suite("bip375", "bip375@1.2.0") if c.id == "BIP375-V08"]
+    assert "SIGHASH_DEFAULT" in v08.title
+    assert reference.validate(v08.psbt, vector_set="bip375@1.2.0")[0] is True
+    assert reference.validate(v08.psbt)[0] is False
+    (v01,) = [c for c in get_suite("bip375") if c.id == "BIP375-V01"]
+    assert reference.validate(v01.psbt)[0] is True  # official still works after the draft
+
+
+def test_judge_uses_the_cases_own_validator():
+    from silentwitness.judge import judge_case
+    from silentwitness.model import Outcome, Result
+
+    (v08,) = [c for c in get_suite("bip375", "bip375@1.2.0") if c.id == "BIP375-V08"]
+    signed = Result(v08.id, Outcome.SIGNED, returned_psbt=v08.psbt)
+    verdict = judge_case(v08, signed)
+    assert not any("reference validator" in n for n in verdict.notes), verdict.notes

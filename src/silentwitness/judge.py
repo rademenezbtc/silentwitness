@@ -25,6 +25,7 @@ from . import psbt_raw as pr
 from .model import Case, Expect, Judgement, Outcome, Result, Verdict
 from .psbt_raw import PSBT_OUT_SP_V0_INFO, PSBTParseError, parse
 from .reference import validate as reference_validate
+from .reference import vector_set_of
 from .sigcheck import check_signatures
 
 
@@ -48,7 +49,7 @@ def _check_signed(case: Case, result: Result) -> list[str]:
     if case.meta.get("reference_validator", True) and any(
         raw.output_has(i, PSBT_OUT_SP_V0_INFO) for i in range(len(raw.outputs))
     ):
-        ok, msg = reference_validate(result.returned_psbt)
+        ok, msg = reference_validate(result.returned_psbt, vector_set=vector_set_of(case.source))
         if not ok:
             problems.append(f"BIP 375 reference validator: {msg}")
     if case.signed_inputs:
@@ -76,7 +77,9 @@ def judge_case(case: Case, result: Result) -> Judgement:
             return Judgement(case.id, Verdict.PASS, [result.reason])
         notes = ["accepted a PSBT it must refuse"]
         if result.returned_psbt and case.meta.get("reference_validator", True):
-            ok, msg = reference_validate(result.returned_psbt)
+            ok, msg = reference_validate(
+                result.returned_psbt, vector_set=vector_set_of(case.source)
+            )
             notes.append(
                 "returned PSBT passes the BIP 375 reference validator"
                 if ok

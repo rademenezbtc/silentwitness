@@ -22,6 +22,7 @@ folder and named `bip375@<version>` in the manifest:
 | Set | Status | Source |
 |---|---|---|
 | `bip375@1.1.1` | official, **default** | bitcoin/bips `b34d9f7` |
+| `bip375@1.2.0` | draft | [macgyver13/bips](https://github.com/macgyver13/bips/tree/bip375-validator-hardening) `5529b77`, branch `bip375-validator-hardening` (50 invalid, 26 valid) |
 
 - `status` is `official` (merged in bitcoin/bips) or `draft` (from a pull request or
   shared ahead of merge). The default (`defaults.bip375` in the manifest) is always
@@ -34,9 +35,13 @@ folder and named `bip375@<version>` in the manifest:
   lists what was renumbered, rewritten, added or removed. Scorecard notes in
   `scorecard/annotations.json` keyed by a plain id refer to v1.1.1; key a note for
   another version as `<id>@<version>` (for example `BIP375-I10@1.2.0`).
-- The judge's reference validator (`third_party/bip375_reference/`) is vendored at the
-  official version's commit. When running a draft set, the CLI warns: check any
-  disagreement against the new vectors before calling it a signer bug.
+- Each set is judged by the reference validator from its own commit. The official one is
+  `third_party/bip375_reference/`; a set changed together with its validator names its
+  copy in the manifest (`validator`), e.g. `third_party/bip375_validators/v1.2.0/`. The
+  two disagree on each other's vectors (19 of v1.2.0's 76, 16 of v1.1.1's 44), so mixing
+  them would report wrong failures. Cases that are not BIP 375 vectors (attack cases)
+  always use the official validator. A draft set without its own validator gets a
+  warning on every run.
 
 ## Updating
 
@@ -61,6 +66,11 @@ or from a file shared by hand (any host), recording where it came from:
 ```bash
 python tools/fetch_vectors.py add-bip375 --upstream <repo url> --commit <sha> --from-file bip375_test_vectors.json
 ```
+
+If the draft also changes the reference validator, copy its `bip-0375/validator/` from
+the same commit to `third_party/bip375_validators/v<version>/` (with a `VENDORED.md`),
+add `"validator": "third_party/bip375_validators/v<version>/validator"` to the manifest
+entry, and check `pytest tests/test_vectors.py` passes for the new set.
 
 A version number already pinned with different bytes is refused (pass `--force` only
 after checking why upstream changed the vectors without a new version).
