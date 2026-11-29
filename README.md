@@ -167,7 +167,8 @@ src/silentwitness/
   report.py         scorecard page
   rig/              QR camera rig for real devices (planned, empty)
 vectors/            upstream BIP vectors, pinned by commit and sha256; BIP 375 one folder per version
-third_party/        BIP 375 reference validator, Bitcoin Core RIPEMD-160, unchanged
+third_party/        BIP 375 reference validator, Bitcoin Core RIPEMD-160, unchanged;
+                    bip375_validators/ holds draft validators matched to draft vector sets
 evidence/           run output (git-ignored, published selectively)
 scorecard/          plain-language notes per result; site/ is the built page (git-ignored)
 docs/               threat model, disclosure policy, catalogue

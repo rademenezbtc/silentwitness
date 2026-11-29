@@ -195,8 +195,11 @@ class RustPsbt(Adapter):
             )
         if outcome is Outcome.SIGNED and case.expect is Expect.REFUSE and resp.get("psbt"):
             from ..reference import validate as reference_validate
+            from ..reference import vector_set_of
 
-            ok, msg = reference_validate(resp["psbt"], CALLER_CHECKS)
+            ok, msg = reference_validate(
+                resp["psbt"], CALLER_CHECKS, vector_set=vector_set_of(case.source)
+            )
             if not ok:
                 return Result(
                     case.id,

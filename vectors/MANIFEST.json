@@ -35,6 +35,16 @@
       "version": "1.1.1",
       "status": "official"
     },
+    "bip375@1.2.0": {
+      "path": "bip375/v1.2.0/bip375_test_vectors.json",
+      "upstream": "https://github.com/macgyver13/bips",
+      "commit": "5529b7793bbb7f915f3463be4f073d03aaa368f2",
+      "upstream_path": "bip-0375/bip375_test_vectors.json",
+      "sha256": "7b59cd8c1cf7e988324c3430d3f6f5c9e0ee7587feb9da057f7e9968646e32ac",
+      "version": "1.2.0",
+      "status": "draft",
+      "validator": "third_party/bip375_validators/v1.2.0/validator"
+    },
     "ext375": {
       "path": "ext375/rust-psbt-pr425-bip375.json",
       "external": true,

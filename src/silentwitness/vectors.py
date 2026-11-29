@@ -80,7 +80,16 @@ def load(spec: str) -> bytes:
 def describe(spec: str) -> dict:
     """What a run records about the vector set it used: enough to fetch the same bytes again."""
     e = entry(spec)
-    keys = ("name", "version", "status", "upstream", "commit", "upstream_path", "sha256")
+    keys = (
+        "name",
+        "version",
+        "status",
+        "upstream",
+        "commit",
+        "upstream_path",
+        "sha256",
+        "validator",
+    )
     out = {k: e[k] for k in keys if k in e}
     out.setdefault("upstream", manifest().get("upstream"))
     out.setdefault("commit", manifest().get("commit"))
