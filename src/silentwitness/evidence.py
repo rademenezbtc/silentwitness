@@ -34,6 +34,7 @@ def write_run(
     suite: str,
     vectors_manifest: dict,
     cases: list[Case],
+    vector_set: dict | None = None,
     results: dict[str, Result],
     judgements: dict[str, Judgement],
     operator_note: str = "",
@@ -45,6 +46,7 @@ def write_run(
         "adapter": adapter_info,
         "suite": suite,
         "vectors": vectors_manifest,
+        "vector_set": vector_set,
         "operator_note": operator_note,
         "summary": dict(sorted(counts.items())),
         "cases": [],
@@ -79,7 +81,13 @@ def write_run(
         f"# SilentWitness run: {adapter_info.get('adapter', '?')} / {suite}",
         "",
         f"Signer: `{json.dumps(adapter_info)}`",
-        f"Vectors: bitcoin/bips@{vectors_manifest.get('commit', '?')[:12]}",
+        f"Vectors: bitcoin/bips@{vectors_manifest.get('commit', '?')[:12]}"
+        + (
+            f"; BIP 375 set {vector_set['name']} ({vector_set.get('status', '?')},"
+            f" {vector_set.get('upstream', '?')}@{(vector_set.get('commit') or '?')[:12]})"
+            if vector_set
+            else ""
+        ),
         "",
         "Summary: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())),
         "",
