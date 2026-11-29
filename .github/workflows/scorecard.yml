@@ -130,7 +130,9 @@ jobs:
       - name: Run all suites against Krux
         env:
           SW_KRUX_DIR: ${{ runner.temp }}/krux
-        run: silentwitness run --adapter krux --suite all --out evidence/krux --note "CI ${{ github.sha }}" || true
+        run: |
+          silentwitness run --adapter krux --suite all --out evidence/krux --note "CI ${{ github.sha }}" || true
+          silentwitness run --adapter krux --suite all --vectors bip375@1.2.0 --out evidence/krux/bip375-v1.2.0 --note "CI ${{ github.sha }}" || true
       - uses: actions/upload-artifact@v4
         with:
           name: krux-evidence
@@ -170,7 +172,9 @@ jobs:
         env:
           SW_KERN_HARNESS: ${{ runner.temp }}/kern/main/core/test/sw_kern_harness
           SW_KERN_DIR: ${{ runner.temp }}/kern
-        run: silentwitness run --adapter kern --suite all --out evidence/kern --note "CI ${{ github.sha }}" || true
+        run: |
+          silentwitness run --adapter kern --suite all --out evidence/kern --note "CI ${{ github.sha }}" || true
+          silentwitness run --adapter kern --suite all --vectors bip375@1.2.0 --out evidence/kern/bip375-v1.2.0 --note "CI ${{ github.sha }}" || true
       - uses: actions/upload-artifact@v4
         with:
           name: kern-evidence
@@ -192,8 +196,10 @@ jobs:
       - run: rustup toolchain install stable --profile minimal
       - name: Build the harness at the pinned crate commit
         run: cargo +stable build --release --locked --manifest-path tools/rust_psbt_harness/Cargo.toml
-      - name: Run all suites, and the extended vectors from its own PR, against rust-psbt
-        run: silentwitness run --adapter rust-psbt --suite all-ext375 --out evidence/rust-psbt --note "CI ${{ github.sha }}" || true
+      - name: Run all suites, the extended vectors from its own PR, and the v1.2.0 (draft) BIP 375 vectors against rust-psbt
+        run: |
+          silentwitness run --adapter rust-psbt --suite all-ext375 --out evidence/rust-psbt --note "CI ${{ github.sha }}" || true
+          silentwitness run --adapter rust-psbt --suite all --vectors bip375@1.2.0 --out evidence/rust-psbt/bip375-v1.2.0 --note "CI ${{ github.sha }}" || true
       - uses: actions/upload-artifact@v4
         with:
           name: rust-psbt-evidence
@@ -209,9 +215,11 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -e '.[embit]'
-      - name: Run all suites against embit
+      - name: Run all suites against embit, with the default and the v1.2.0 (draft) BIP 375 vectors
         # Exits non-zero when a signer fails a case; the scorecard shows it.
-        run: silentwitness run --adapter embit --suite all --out evidence/ci --note "CI ${{ github.sha }}" || true
+        run: |
+          silentwitness run --adapter embit --suite all --out evidence/ci --note "CI ${{ github.sha }}" || true
+          silentwitness run --adapter embit --suite all --vectors bip375@1.2.0 --out evidence/ci/bip375-v1.2.0 --note "CI ${{ github.sha }}" || true
       - uses: actions/download-artifact@v4
         with:
           name: krux-evidence

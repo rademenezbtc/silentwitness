@@ -215,3 +215,80 @@ def test_extended_vectors_do_not_make_other_signers_look_partial(tmp_path):
         (d / "run.json").write_text(json.dumps(run))
     page = build(tmp_path, tmp_path / "site", tmp_path / "none.json", "https://x").read_text()
     assert "not the full" not in page
+
+
+def _versioned_run(
+    version, n_vectors, status="official", recorded=True, written="2026-11-29T01:00:00+00:00"
+):
+    cases = [
+        {
+            "id": f"BIP375-I{i + 1:02d}",
+            "title": "psbt structure: x",
+            "source": f"bip375-v{version}",
+            "rule": "r",
+            "expect": "must_refuse",
+            "outcome": "refused",
+            "verdict": "pass",
+            "reason": "",
+            "notes": [],
+            "sent_psbt": "cHNidP8=",
+            "returned_psbt": None,
+            "control": None,
+        }
+        for i in range(n_vectors)
+    ]
+    run = {
+        "written": written,
+        "adapter": {"adapter": "embit", "signer": "embit", "commit": "e89d799abc"},
+        "vectors": {"commit": "b34d9f75"},
+        "cases": cases,
+    }
+    if recorded:
+        run["vector_set"] = {
+            "name": f"bip375@{version}",
+            "version": version,
+            "status": status,
+            "upstream": "https://github.com/x/bips",
+            "commit": "a" * 40,
+        }
+    return run
+
+
+def _write(tmp_path, name, run):
+    (tmp_path / name).mkdir(parents=True)
+    (tmp_path / name / "run.json").write_text(json.dumps(run))
+
+
+def test_each_bip375_version_is_its_own_row_default_first(tmp_path):
+    ev = tmp_path / "ev"
+    _write(ev, "draft", _versioned_run("1.2.0", 5, "draft"))
+    _write(ev, "default", _versioned_run("1.1.1", 3, recorded=False))  # written before #23
+    runs = load_runs(ev)
+    assert [r["cases"][0]["source"] for r in runs] == ["bip375-v1.1.1", "bip375-v1.2.0"]
+
+    html = build(ev, tmp_path / "site", tmp_path / "none.json", "https://x").read_text()
+    # The default version keeps the plain anchor; the other version gets its own.
+    assert 'id="embit"' in html and 'id="embit-bip375-v1.2.0"' in html
+    assert 'href="#embit-bip375-v1.2.0-BIP375-I01"' in html
+    assert "BIP 375 v1.2.0 · draft" in html and "BIP 375 v1.1.1</span>" in html
+    assert "BIP 375 v1.2.0 vectors to refuse" in html and "BIP 375 v1.1.1 vectors to refuse" in html
+    # Versions differ in size: the smaller default set is not labelled a partial run.
+    assert "not the full" not in html
+
+
+def test_newer_run_of_the_same_version_replaces_the_older(tmp_path):
+    ev = tmp_path / "ev"
+    _write(ev, "a", _versioned_run("1.2.0", 2, "draft", written="2026-11-29T01:00:00+00:00"))
+    _write(ev, "b", _versioned_run("1.2.0", 4, "draft", written="2026-11-29T02:00:00+00:00"))
+    (run,) = load_runs(ev)
+    assert len(run["cases"]) == 4
+
+
+def test_partial_runs_are_compared_within_their_own_version(tmp_path):
+    ev = tmp_path / "ev"
+    _write(ev, "full", _versioned_run("1.2.0", 6, "draft"))
+    partial = _versioned_run("1.2.0", 4, "draft")
+    partial["adapter"] = {"adapter": "krux", "signer": "krux", "commit": "c0ffee1"}
+    _write(ev, "partial", partial)
+    html = build(ev, tmp_path / "site", tmp_path / "none.json", "https://x").read_text()
+    assert "(a 4-case suite, not the full 6)" in html
