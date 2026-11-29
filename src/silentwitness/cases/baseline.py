@@ -1,7 +1,9 @@
 """Baseline suite: the official BIP 375 test vectors, unchanged.
 
 Case ids are stable within one vector version (BIP375-I01..., BIP375-V01...);
-the source field records which version they belong to.
+the source field records which version they belong to, so the same id in two
+versions can be a different PSBT. Pass a vector set (``bip375@1.2.0``) to build the
+cases of a version other than the default.
 """
 
 from __future__ import annotations
@@ -12,8 +14,8 @@ from ..model import Case, Expect
 from ..vectors import load
 
 
-def bip375_cases() -> list[Case]:
-    raw = json.loads(load("bip375"))
+def bip375_cases(vectors: str = "bip375") -> list[Case]:
+    raw = json.loads(load(vectors))
     source = f"bip375-v{raw['version']}"
     cases = []
     for group, expect, prefix in (("invalid", Expect.REFUSE, "I"), ("valid", Expect.SIGN, "V")):

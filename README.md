@@ -72,9 +72,18 @@ python -m venv .venv && . .venv/bin/activate
 pip install -e '.[dev,embit]'
 
 silentwitness verify-vectors          # pinned vectors match their sha256
+silentwitness vectors                 # pinned vector sets and which BIP 375 version is default
 silentwitness list --suite all       # bip375 vectors + attack cases
 silentwitness run --adapter embit --suite all   # writes evidence/<timestamp>-embit/
 pytest
+```
+
+BIP 375 vector versions are pinned side by side. Pick one with `--vectors`, and see
+what changed between two with `diff-vectors`:
+
+```bash
+silentwitness run --adapter embit --suite bip375 --vectors bip375@1.1.1
+silentwitness diff-vectors bip375@1.1.1 bip375@1.2.0
 ```
 
 `silentwitness run` exits non-zero if any case fails.
@@ -140,7 +149,7 @@ Threat model: [docs/threat-model.md](docs/threat-model.md).
 
 ```
 src/silentwitness/
-  cli.py            silentwitness run / list / report / verify-vectors
+  cli.py            silentwitness run / list / report / vectors / verify-vectors / diff-vectors
   model.py          Case, Result, Verdict
   cases/            suites: bip375 vectors, attack cases, PSBT builder
   adapters/         one thin adapter per signer: embit_direct.py, krux_headless.py
@@ -152,11 +161,12 @@ src/silentwitness/
   sp_address.py     BIP 352 address encoding, for expected screen text
   psbt_raw.py       dependency-free PSBTv2 reader, writer and combiner
   reference.py      wrapper around the vendored BIP 375 validator
-  vectors.py        pinned upstream vectors
+  vectors.py        pinned upstream vectors, versioned BIP 375 sets
+  vector_diff.py    what changed between two BIP 375 vector versions
   evidence.py       run records
   report.py         scorecard page
   rig/              QR camera rig for real devices (planned, empty)
-vectors/            upstream BIP vectors, pinned by commit and sha256
+vectors/            upstream BIP vectors, pinned by commit and sha256; BIP 375 one folder per version
 third_party/        BIP 375 reference validator, Bitcoin Core RIPEMD-160, unchanged
 evidence/           run output (git-ignored, published selectively)
 scorecard/          plain-language notes per result; site/ is the built page (git-ignored)

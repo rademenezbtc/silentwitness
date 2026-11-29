@@ -245,10 +245,44 @@ def _case_row(c: dict, slug: str, note: str | None) -> str:
 </details>"""
 
 
+def _vectors_label(run: dict) -> str:
+    """Which vectors a run used. Runs written before vector sets were versioned have no
+    vector_set and used the single pinned bitcoin/bips copy."""
+    vs = run.get("vector_set")
+    if not vs:
+        return f"bitcoin/bips <code>{escape(_short(run.get('vectors', {}).get('commit')))}</code>"
+    status = vs.get("status") or "unofficial"
+    flag = "" if status == "official" else f" <strong>({escape(status)})</strong>"
+    return (
+        f"BIP 375 v{escape(vs.get('version') or '?')}{flag}, "
+        f"{escape(vs.get('upstream') or '?')} <code>{escape(_short(vs.get('commit')))}</code>"
+    )
+
+
+# Annotation keys written before BIP 375 vector sets were versioned name a case by id alone
+# (BIP375-I10) and describe the PSBT that id had in this version. The same id in another
+# version can be a different PSBT, so a plain key only applies to this version; notes for
+# another version are keyed "<id>@<version>" (BIP375-I10@1.2.0).
+PLAIN_ANNOTATION_BIP375_VERSION = "1.1.1"
+
+
+def _case_notes(run: dict, by_id: dict) -> dict[str, str]:
+    """The annotation for each case of a run, matched to the vector version it ran with."""
+    out = {}
+    for c in run["cases"]:
+        version = c["source"].split("-v", 1)[1] if c["source"].startswith("bip375-v") else None
+        note = by_id.get(f"{c['id']}@{version}") if version else None
+        if note is None and version in (None, PLAIN_ANNOTATION_BIP375_VERSION):
+            note = by_id.get(c["id"])
+        if note:
+            out[c["id"]] = note
+    return out
+
+
 def _signer_section(run: dict, annotations: dict, full: int = 0) -> str:
     a = run["adapter"]
     slug = escape(_run_key(run))
-    notes = annotations.get(a.get("adapter", ""), {})
+    notes = _case_notes(run, annotations.get(a.get("adapter", ""), {}))
     counts = _counts(run)
     total = len(run["cases"])
     ran = _official_count(run)
@@ -275,7 +309,6 @@ def _signer_section(run: dict, annotations: dict, full: int = 0) -> str:
         f"<p>{escape(notes[c['id']])}</p></div></li>"
         for c in notable
     )
-    vectors = run.get("vectors", {})
     notable_chips = _verdict_chips([c["verdict"] for c in notable])
     return f"""
 <section class="signer" id="{slug}">
@@ -331,7 +364,7 @@ def _signer_section(run: dict, annotations: dict, full: int = 0) -> str:
   <dl class="runmeta">
     <dt>Run</dt><dd>{escape(_date(run["written"]))}</dd>
     <dt>Signer source</dt><dd><code>{escape(a.get("source") or "—")}</code></dd>
-    <dt>Vectors</dt><dd>bitcoin/bips <code>{escape(_short(vectors.get("commit")))}</code></dd>
+    <dt>Vectors</dt><dd>{_vectors_label(run)}</dd>
     <dt>Code path</dt><dd>{escape(a.get("path", "—"))}</dd>
   </dl></details>
   </div>
