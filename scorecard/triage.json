@@ -1,0 +1,96 @@
+{
+  "embit": {
+    "BIP375-I10@1.1.1": {
+      "label": "spec-question",
+      "commit": "e89d799",
+      "note": "embit holds the key for this input, drops the per-input ECDH share that has no DLEQ proof and writes a correct global share; the returned PSBT is valid. BIP 375 requires checking proofs only for inputs the signer has no key for, so whether a signer must refuse or may repair fields on its own inputs is open."
+    },
+    "BIP375-I12@1.1.1": {
+      "label": "spec-question",
+      "commit": "e89d799",
+      "note": "Same as I10 with an invalid DLEQ proof: embit replaces the bad per-input share with a correct global one, and the returned PSBT is valid."
+    },
+    "BIP375-I16@1.2.0": {
+      "label": "spec-question",
+      "commit": "e89d799",
+      "note": "Same test as v1.1.1 I10, regenerated. Same behaviour: embit repairs the share on its own input and the returned PSBT passes the v1.2.0 validator."
+    },
+    "BIP375-I17@1.2.0": {
+      "label": "spec-question",
+      "commit": "e89d799",
+      "note": "Same test as v1.1.1 I12, regenerated. Same behaviour: embit repairs the share on its own input and the returned PSBT passes the v1.2.0 validator."
+    },
+    "BIP375-I18@1.2.0": {
+      "label": "spec-question",
+      "commit": "e89d799",
+      "note": "New in v1.2.0: I17 with PSBT_OUT_SCRIPT not yet set. Same repair as I17, and the returned PSBT passes the v1.2.0 validator."
+    },
+    "BIP375-I37@1.2.0": {
+      "label": "new-vector",
+      "commit": "e89d799",
+      "note": "Added in BIP 375 v1.2.0 (draft), after this signer commit was written. Recheck once the signer is updated for v1.2.0."
+    },
+    "BIP375-I39@1.2.0": {
+      "label": "new-vector",
+      "commit": "e89d799",
+      "note": "Added in BIP 375 v1.2.0 (draft), after this signer commit was written. Recheck once the signer is updated for v1.2.0."
+    },
+    "BIP375-I43@1.2.0": {
+      "label": "new-vector",
+      "commit": "e89d799",
+      "note": "Added in BIP 375 v1.2.0 (draft), after this signer commit was written. Recheck once the signer is updated for v1.2.0."
+    },
+    "BIP375-I45@1.2.0": {
+      "label": "new-vector",
+      "commit": "e89d799",
+      "note": "Added in BIP 375 v1.2.0 (draft), after this signer commit was written. Recheck once the signer is updated for v1.2.0."
+    },
+    "BIP375-V08@1.2.0": {
+      "label": "new-vector",
+      "commit": "e89d799",
+      "note": "Added in BIP 375 v1.2.0 (draft), after this signer commit was written. Recheck once the signer is updated for v1.2.0. v1.2.0 allows SIGHASH_DEFAULT on taproot inputs; embit's own output derivation disagrees with the vector."
+    },
+    "BIP375-V15@1.2.0": {
+      "label": "new-vector",
+      "commit": "e89d799",
+      "note": "Added in BIP 375 v1.2.0 (draft), after this signer commit was written. Recheck once the signer is updated for v1.2.0. embit's own output derivation disagrees with the vector."
+    },
+    "S3a": {
+      "label": "bug",
+      "commit": "e89d799",
+      "note": "embit does not check that the supplied previous transaction hashes to the input's txid (sign_with() does not call verify()). Here the forged data was not used, so outputs and signatures were still correct."
+    },
+    "S3b": {
+      "label": "bug",
+      "commit": "e89d799",
+      "note": "embit trusted a false witness UTXO, left the input out of the BIP 352 input set and computed a silent-payment output the recipient can never find."
+    }
+  },
+  "kern": {
+    "BIP375-I12@1.1.1": {
+      "label": "spec-question",
+      "commit": "dfa5818",
+      "note": "Kern owns every input, so it writes one global share with its own proof and does not check the input-level proof; the returned PSBT passes the v1.1.1 validator. Same open question as embit I10 and I12."
+    },
+    "BIP375-I37@1.2.0": {
+      "label": "new-vector",
+      "commit": "dfa5818",
+      "note": "Added in BIP 375 v1.2.0 (draft), after this signer commit was written. Recheck once the signer is updated for v1.2.0."
+    },
+    "BIP375-I41@1.2.0": {
+      "label": "new-vector",
+      "commit": "dfa5818",
+      "note": "Added in BIP 375 v1.2.0 (draft), after this signer commit was written. Recheck once the signer is updated for v1.2.0."
+    },
+    "BIP375-I45@1.2.0": {
+      "label": "new-vector",
+      "commit": "dfa5818",
+      "note": "Added in BIP 375 v1.2.0 (draft), after this signer commit was written. Recheck once the signer is updated for v1.2.0."
+    },
+    "BIP375-V08@1.2.0": {
+      "label": "new-vector",
+      "commit": "dfa5818",
+      "note": "Added in BIP 375 v1.2.0 (draft), after this signer commit was written. Recheck once the signer is updated for v1.2.0. Kern refuses any sighash other than ALL next to silent-payment outputs; v1.2.0 also allows SIGHASH_DEFAULT on taproot inputs."
+    }
+  }
+}

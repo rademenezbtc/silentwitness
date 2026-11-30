@@ -4,7 +4,8 @@
 
 Takes the latest run.json per adapter, per firmware version for signers tested on several,
 and per BIP 375 vector version, adds the plain-language notes in
-scorecard/annotations.json, and writes index.html. The page makes no
+scorecard/annotations.json and the triage of wrong results in scorecard/triage.json,
+and writes index.html. The page makes no
 third-party requests: no fonts, scripts or trackers are loaded from anywhere.
 """
 
@@ -16,6 +17,9 @@ from datetime import datetime
 from functools import cache
 from html import escape
 from pathlib import Path
+
+from . import triage as _triage
+from .triage import Triage
 
 VERDICT = {
     "pass": ("✓", "Pass"),
@@ -176,10 +180,13 @@ def _strip_group(c: dict) -> str:
     return "Attack cases"
 
 
-def _strip(run: dict, slug: str) -> str:
+def _strip(run: dict, slug: str, tri: dict[str, Triage] | None = None) -> str:
+    tri = tri or {}
     groups: dict[str, list[str]] = {}
     for i, c in enumerate(run["cases"]):
         glyph, label = VERDICT.get(c["verdict"], ("?", c["verdict"]))
+        if c["id"] in tri:
+            label = f"{label}, {tri[c['id']].title.lower()}"
         groups.setdefault(_strip_group(c), []).append(
             f'<a class="cell v-{escape(c["verdict"])}" style="--i:{i}" '
             f'href="#{slug}-{escape(c["id"])}" '
@@ -213,6 +220,15 @@ def _verdict_chips(verdicts: list[str]) -> str:
     return " ".join(out)
 
 
+def _triage_chip(t: Triage) -> str:
+    recheck = " · recheck" if t.stale else ""
+    return f'<span class="tri tri-{escape(t.label)}">{escape(t.title)}{recheck}</span>'
+
+
+def _untriaged(tri: dict[str, Triage]) -> int:
+    return sum(1 for t in tri.values() if t.label == "untriaged" or t.stale)
+
+
 def _official_count(run: dict) -> int:
     """Cases of a run without the unofficial extended vectors, which only some signers get."""
     return sum(1 for c in run["cases"] if not c["source"].startswith("ext375"))
@@ -226,7 +242,7 @@ def _full_total(runs: list[dict], run: dict | None = None) -> int:
     return max((_official_count(r) for r in same), default=0)
 
 
-def _overview(runs: list[dict]) -> str:
+def _overview(runs: list[dict], triage: dict | None = None) -> str:
     """One compact row per signer under the headline, so every signer is on the first screen."""
     rows = []
     for run in runs:
@@ -241,6 +257,9 @@ def _overview(runs: list[dict]) -> str:
             if ran < full
             else ""
         )
+        open_ = _untriaged(_triage.for_run(run, triage or {}))
+        if open_:
+            partial += f' <span class="untri">{open_} untriaged</span>'
         rows.append(
             f'<a class="ov" href="#{slug}"><span class="ov-name">{escape(_signer_name(run))}'
             f"{_vectors_tag(run)}</span>"
@@ -263,8 +282,16 @@ def _psbt_block(label: str, value: str | None) -> str:
     )
 
 
-def _case_row(c: dict, slug: str, note: str | None) -> str:
+def _case_row(c: dict, slug: str, note: str | None, t: Triage | None = None) -> str:
     glyph, label = VERDICT.get(c["verdict"], ("?", c["verdict"]))
+    triage_dd = ""
+    if t:
+        detail = escape(t.note) if t.note else "Nobody has checked yet why this result is wrong."
+        if t.link:
+            detail += f' <a href="{escape(t.link)}">Link</a>'
+        if t.stale:
+            detail += f" (checked at signer commit <code>{escape(t.commit)}</code>; recheck)"
+        triage_dd = f"<dt>Triage</dt><dd>{_triage_chip(t)} {detail}</dd>"
     control = (
         f'<dt>Paired control</dt><dd><a href="#{slug}-{escape(c["control"])}">'
         f"{escape(c['control'])}</a></dd>"
@@ -280,6 +307,7 @@ def _case_row(c: dict, slug: str, note: str | None) -> str:
     <span class="ctitle">{escape(c["title"])}</span>
     <span class="cexp">{EXPECT.get(c["expect"], c["expect"])}</span>
     <span class="chip v-{escape(c["verdict"])}"><span aria-hidden="true">{glyph}</span> {label}</span>
+    {_triage_chip(t) if t else ""}
   </summary>
   <div class="cbody">
     {f'<p class="annot">{escape(note)}</p>' if note else ""}
@@ -288,6 +316,7 @@ def _case_row(c: dict, slug: str, note: str | None) -> str:
       <dt>Expected</dt><dd>{EXPECT.get(c["expect"], c["expect"])}</dd>
       <dt>Signer did</dt><dd>{OUTCOME.get(c["outcome"], c["outcome"])}</dd>
       {reason}
+      {triage_dd}
       {control}
     </dl>
     {f'<h5>Judge notes</h5><ul class="notes">{notes}</ul>' if notes else ""}
@@ -333,10 +362,12 @@ def _case_notes(run: dict, by_id: dict) -> dict[str, str]:
     return out
 
 
-def _signer_section(run: dict, annotations: dict, full: int = 0) -> str:
+def _signer_section(run: dict, annotations: dict, full: int = 0, triage: dict | None = None) -> str:
     a = run["adapter"]
     slug = escape(_run_key(run))
     notes = _case_notes(run, annotations.get(a.get("adapter", ""), {}))
+    tri = _triage.for_run(run, triage or {})
+    open_ = _untriaged(tri)
     counts = _counts(run)
     total = len(run["cases"])
     ran = _official_count(run)
@@ -346,7 +377,7 @@ def _signer_section(run: dict, annotations: dict, full: int = 0) -> str:
     tables = "".join(
         f'<details class="group" open><summary><h3>{escape(g)} <span class="n">{len(cs)}</span>'
         "</h3></summary>"
-        + "".join(_case_row(c, slug, notes.get(c["id"])) for c in cs)
+        + "".join(_case_row(c, slug, notes.get(c["id"]), tri.get(c["id"])) for c in cs)
         + "</details>"
         for g, cs in groups.items()
     )
@@ -370,10 +401,12 @@ def _signer_section(run: dict, annotations: dict, full: int = 0) -> str:
     <h2>{escape(_signer_name(run))}</h2>{_vectors_tag(run)}
     <p class="muted">commit <code>{escape(_short(a.get("commit")))}</code></p>
   </div>
-  <div class="strip" aria-label="One cell per case">{_strip(run, slug)}</div>
+  <div class="strip" aria-label="One cell per case">{_strip(run, slug, tri)}</div>
   <p class="tally">
     <strong>{counts["pass"]}</strong> of {total} correct,
-    <strong>{counts["fail"]}</strong> wrong,
+    <strong>{counts["fail"]}</strong> wrong{
+        f' (<span class="untri">{open_} untriaged</span>)' if open_ else ""
+    },
     <strong>{counts["skip"]}</strong> not observable with this adapter{
         f", <strong>{counts['unearned']}</strong> unearned" if counts.get("unearned") else ""
     }.
@@ -507,6 +540,11 @@ header.top{display:flex;justify-content:space-between;align-items:baseline;paddi
 .vec{display:inline-block;margin-left:8px;padding:1px 7px;border:1px solid var(--rule);border-radius:999px;font-size:.78rem;font-weight:500;color:var(--soft);white-space:nowrap}
 .ov-name .vec{display:table;margin:3px 0 0}
 .vec-draft{color:var(--skip);border-color:currentColor}
+.tri{display:inline-block;padding:1px 7px;border-radius:999px;font-size:.78rem;font-weight:600;white-space:nowrap;border:1px solid var(--rule);color:var(--soft)}
+.tri-untriaged{color:var(--skip);border-color:currentColor}
+.tri-bug{color:var(--fail);border-color:currentColor}
+.untri{color:var(--skip);font-weight:600}
+.ov-tally .untri{display:block;font-size:.85rem}
 .ov-commit{color:var(--soft);font-size:.9rem}
 .ov-chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
 .folds{margin-top:22px;display:grid;gap:10px}
@@ -665,10 +703,12 @@ document.querySelectorAll('.copy').forEach(b=>b.addEventListener('click',async()
 """
 
 
-def render(runs: list[dict], annotations: dict, repo: str) -> str:
+def render(runs: list[dict], annotations: dict, repo: str, triage: dict | None = None) -> str:
     built_from = os.environ.get("GITHUB_SHA")
     total_cases = max((len(r["cases"]) for r in runs), default=0)
-    signers = "".join(_signer_section(r, annotations, _full_total(runs, r)) for r in runs) or (
+    signers = "".join(
+        _signer_section(r, annotations, _full_total(runs, r), triage) for r in runs
+    ) or (
         '<section class="signer"><p>No runs yet. Run '
         "<code>silentwitness run --adapter embit --suite all</code>, then build this page again.</p></section>"
     )
@@ -696,7 +736,7 @@ def render(runs: list[dict], annotations: dict, repo: str) -> str:
   signers, extra vectors marked unofficial. Each cell below is one PSBT. An independent judge decides
   whether the signer did the right thing, and every result links to the exact PSBT sent and returned.</p>
 </section>
-{_overview(runs)}
+{_overview(runs, triage)}
 {signers}
 <section>
   <h2 class="sub">How results are judged</h2>
@@ -721,10 +761,13 @@ def render(runs: list[dict], annotations: dict, repo: str) -> str:
 """
 
 
-def build(evidence: Path, out: Path, annotations_path: Path, repo: str) -> Path:
+def build(
+    evidence: Path, out: Path, annotations_path: Path, repo: str, triage_path: Path | None = None
+) -> Path:
     runs = load_runs(evidence)
     annotations = json.loads(annotations_path.read_text()) if annotations_path.exists() else {}
+    triage = _triage.load(triage_path) if triage_path else {}
     out.mkdir(parents=True, exist_ok=True)
     page = out / "index.html"
-    page.write_text(render(runs, annotations, repo))
+    page.write_text(render(runs, annotations, repo, triage))
     return page
