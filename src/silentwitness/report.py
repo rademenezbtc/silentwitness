@@ -2,8 +2,8 @@
 
     silentwitness report --evidence evidence --out scorecard/site
 
-Takes the latest run.json per adapter (and per firmware version, for signers that are
-tested on several), adds the plain-language notes in
+Takes the latest run.json per adapter, per firmware version for signers tested on several,
+and per BIP 375 vector version, adds the plain-language notes in
 scorecard/annotations.json, and writes index.html. The page makes no
 third-party requests: no fonts, scripts or trackers are loaded from anywhere.
 """
@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 from datetime import datetime
+from functools import cache
 from html import escape
 from pathlib import Path
 
@@ -41,11 +42,44 @@ def _version_tuple(version: str | None) -> tuple[int, ...]:
         return ()
 
 
+@cache
+def _default_bip375() -> str | None:
+    """Version of the default BIP 375 vector set (vectors/MANIFEST.json), e.g. '1.1.1'."""
+    try:
+        from .vectors import entry
+
+        return entry("bip375").get("version")
+    except Exception:  # building the page must not depend on the vectors checkout
+        return None
+
+
+def _bip375(run: dict) -> str | None:
+    """BIP 375 vector version a run used, or None for a run without BIP 375 vectors. Runs
+    written before vector sets were recorded name it only in their cases' source."""
+    vs = run.get("vector_set")
+    if vs:
+        return vs.get("version")
+    for c in run["cases"]:
+        if c["source"].startswith("bip375-v"):
+            return c["source"].removeprefix("bip375-v")
+    return None
+
+
+def _non_default_bip375(run: dict) -> str | None:
+    """The run's BIP 375 version when it is not the default one, else None."""
+    version = _bip375(run)
+    return version if version and version != _default_bip375() else None
+
+
 def _run_key(run: dict, default: str = "signer") -> str:
-    """Page id of a run: the adapter name, plus the firmware version when it records one."""
+    """Page id of a run: the adapter name, plus the firmware version when it records one, plus
+    the BIP 375 vector version when it is not the default (so default-version links stay put)."""
     a = run["adapter"]
-    name = a.get("adapter", default)
-    return f"{name}-{a['version']}" if _per_version(a) else name
+    key = a.get("adapter", default)
+    if _per_version(a):
+        key += f"-{a['version']}"
+    other = _non_default_bip375(run)
+    return f"{key}-bip375-v{other}" if other else key
 
 
 def load_runs(evidence: Path) -> list[dict]:
@@ -55,13 +89,16 @@ def load_runs(evidence: Path) -> list[dict]:
         key = _run_key(run, path.parent.name)
         if key not in latest or run["written"] > latest[key]["written"]:
             latest[key] = run
-    # Adapters in name order with the multi-version ones last, firmware versions oldest first.
+    # Adapters in name order with the multi-version ones last, firmware versions oldest first,
+    # and each signer's default BIP 375 version before its other versions (oldest first).
     return sorted(
         latest.values(),
         key=lambda r: (
             r["adapter"].get("adapter") in PER_VERSION,
             r["adapter"].get("adapter", ""),
             _version_tuple(r["adapter"].get("version") if _per_version(r["adapter"]) else None),
+            _non_default_bip375(r) is not None,
+            _version_tuple(_non_default_bip375(r)),
         ),
     )
 
@@ -99,6 +136,18 @@ def _signer_name(run: dict) -> str:
     return name
 
 
+def _vectors_tag(run: dict) -> str:
+    """'BIP 375 v1.2.0 · draft' under a signer's name, for runs with BIP 375 vectors."""
+    version = _bip375(run)
+    if not version:
+        return ""
+    status = (run.get("vector_set") or {}).get("status") or "official"
+    draft = f" · {escape(status)}" if status != "official" else ""
+    return (
+        f'<span class="vec{" vec-draft" if draft else ""}">BIP 375 v{escape(version)}{draft}</span>'
+    )
+
+
 def _short(commit: str | None) -> str:
     return commit[:7] if commit else "unknown"
 
@@ -118,10 +167,11 @@ def _strip_group(c: dict) -> str:
             else "Extended vectors to sign (unofficial)"
         )
     if c["source"].startswith("bip375"):
+        version = c["source"].removeprefix("bip375-v")
         return (
-            "BIP 375 vectors to refuse"
+            f"BIP 375 v{version} vectors to refuse"
             if c["expect"] == "must_refuse"
-            else "BIP 375 vectors to sign"
+            else f"BIP 375 v{version} vectors to sign"
         )
     return "Attack cases"
 
@@ -168,16 +218,19 @@ def _official_count(run: dict) -> int:
     return sum(1 for c in run["cases"] if not c["source"].startswith("ext375"))
 
 
-def _full_total(runs: list[dict]) -> int:
-    """Cases in the largest run: the yardstick for signers that ran only part of the suite."""
-    return max((_official_count(r) for r in runs), default=0)
+def _full_total(runs: list[dict], run: dict | None = None) -> int:
+    """Cases in the largest run with the same BIP 375 version as `run` (all runs when None):
+    the yardstick for signers that ran only part of the suite. Vector versions differ in
+    size, so a run is only compared with runs of its own version."""
+    same = [r for r in runs if run is None or _bip375(r) == _bip375(run)]
+    return max((_official_count(r) for r in same), default=0)
 
 
 def _overview(runs: list[dict]) -> str:
     """One compact row per signer under the headline, so every signer is on the first screen."""
     rows = []
-    full = _full_total(runs)
     for run in runs:
+        full = _full_total(runs, run)
         a = run["adapter"]
         slug = escape(_run_key(run))
         counts = _counts(run)
@@ -189,7 +242,8 @@ def _overview(runs: list[dict]) -> str:
             else ""
         )
         rows.append(
-            f'<a class="ov" href="#{slug}"><span class="ov-name">{escape(_signer_name(run))}</span>'
+            f'<a class="ov" href="#{slug}"><span class="ov-name">{escape(_signer_name(run))}'
+            f"{_vectors_tag(run)}</span>"
             f'<span class="ov-commit">commit <code>{escape(_short(a.get("commit")))}</code></span>'
             f'<span class="ov-tally"><strong>{counts["pass"]}</strong> of {total} correct{partial}</span>'
             f'<span class="ov-chips">{_verdict_chips([c["verdict"] for c in run["cases"]])}</span></a>'
@@ -313,7 +367,7 @@ def _signer_section(run: dict, annotations: dict, full: int = 0) -> str:
     return f"""
 <section class="signer" id="{slug}">
   <div class="signer-id">
-    <h2>{escape(_signer_name(run))}</h2>
+    <h2>{escape(_signer_name(run))}</h2>{_vectors_tag(run)}
     <p class="muted">commit <code>{escape(_short(a.get("commit")))}</code></p>
   </div>
   <div class="strip" aria-label="One cell per case">{_strip(run, slug)}</div>
@@ -450,6 +504,9 @@ header.top{display:flex;justify-content:space-between;align-items:baseline;paddi
   border:1px solid var(--rule);border-radius:12px;text-decoration:none}
 .ov:hover{border-color:var(--link)}
 .ov-name{font-weight:700;font-size:1.05rem}
+.vec{display:inline-block;margin-left:8px;padding:1px 7px;border:1px solid var(--rule);border-radius:999px;font-size:.78rem;font-weight:500;color:var(--soft);white-space:nowrap}
+.ov-name .vec{display:table;margin:3px 0 0}
+.vec-draft{color:var(--skip);border-color:currentColor}
 .ov-commit{color:var(--soft);font-size:.9rem}
 .ov-chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
 .folds{margin-top:22px;display:grid;gap:10px}
@@ -611,7 +668,7 @@ document.querySelectorAll('.copy').forEach(b=>b.addEventListener('click',async()
 def render(runs: list[dict], annotations: dict, repo: str) -> str:
     built_from = os.environ.get("GITHUB_SHA")
     total_cases = max((len(r["cases"]) for r in runs), default=0)
-    signers = "".join(_signer_section(r, annotations, _full_total(runs)) for r in runs) or (
+    signers = "".join(_signer_section(r, annotations, _full_total(runs, r)) for r in runs) or (
         '<section class="signer"><p>No runs yet. Run '
         "<code>silentwitness run --adapter embit --suite all</code>, then build this page again.</p></section>"
     )
@@ -634,8 +691,9 @@ def render(runs: list[dict], annotations: dict, repo: str) -> str:
 </header>
 <section class="hero">
   <h1>What Bitcoin signers do with hostile silent-payment PSBTs</h1>
-  <p class="lede">We send each signer up to {total_cases} PSBTs: the official BIP 375 test vectors,
-  attacks a malicious wallet could try and, for some signers, extra vectors marked unofficial. Each cell below is one PSBT. An independent judge decides
+  <p class="lede">We send each signer up to {total_cases} PSBTs: the BIP 375 test vectors (the official
+  version, and upcoming versions marked draft), attacks a malicious wallet could try and, for some
+  signers, extra vectors marked unofficial. Each cell below is one PSBT. An independent judge decides
   whether the signer did the right thing, and every result links to the exact PSBT sent and returned.</p>
 </section>
 {_overview(runs)}
@@ -644,8 +702,8 @@ def render(runs: list[dict], annotations: dict, repo: str) -> str:
   <h2 class="sub">How results are judged</h2>
   <div class="how">
     <div><h3>Independent checks</h3><p>Returned PSBTs are read with our own parser. Silent-payment
-    outputs are recomputed (BIP 352), re-checked with the official BIP 375 reference validator, and
-    every signature is verified. None of this uses the signer's code.</p></div>
+    outputs are recomputed (BIP 352), re-checked with the BIP 375 reference validator from the same
+    version as the vectors, and every signature is verified. None of this uses the signer's code.</p></div>
     <div><h3>Paired controls</h3><p>Every attack is built from a valid PSBT, and passes only if the
     signer also handles that valid PSBT correctly. A signer that refuses everything cannot pass.</p></div>
     <div><h3>Reproducible</h3><p>Each run records the signer commit and the test-vector commit.
