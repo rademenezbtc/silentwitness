@@ -22,8 +22,28 @@ import json
 import time
 from binascii import unhexlify
 
+from .. import crypto, psbt_raw
 from ..model import Case, Outcome, Result
 from .base import Adapter, AdapterUnavailable
+
+
+PSBT_IN_TAP_MERKLE_ROOT = 0x18
+
+
+def _taproot_output_secret(secret: bytes, output_xonly: bytes, merkle_root: bytes) -> bytes:
+    """The private key of a P2TR input's output key, with even Y as BIP 352 sums it.
+
+    Vector sets give a taproot input's key in different forms: bip375@1.1.1 the
+    already tweaked output key, bip375@1.2.0 the internal key. A key whose point
+    is not the output key is tweaked first (BIP 341, with the input's merkle root
+    if it has one).
+    """
+    d = int.from_bytes(secret, "big")
+    if crypto.xonly(crypto.point(d)) != output_xonly:
+        tweaked, output = crypto.taproot_output_key(d, merkle_root)
+        if crypto.xonly(output) == output_xonly:
+            d = tweaked
+    return crypto.even_y_priv(d).to_bytes(32, "big")
 
 
 class _MissingKey(Exception):
@@ -72,13 +92,17 @@ class EmbitDirect(Adapter):
 
     def _privkeys(self, psbt, case: Case) -> list:
         keys = []
+        raw = psbt_raw.parse(case.psbt)
         for i in self._eligible(psbt.inputs):
             if i not in case.input_keys:
                 raise _MissingKey(f"case gives no key for eligible input {i}")
             key = self._ec.PrivateKey(unhexlify(case.input_keys[i]))
-            if psbt.inputs[i].script_pubkey.script_type() == "p2tr":
-                key = key.even_y()  # BIP 352: taproot inputs use the even-Y key
-            keys.append(key.secret)
+            script = psbt.inputs[i].script_pubkey
+            if script.script_type() == "p2tr":
+                merkle_root = psbt_raw.get(raw.inputs[i], PSBT_IN_TAP_MERKLE_ROOT) or b""
+                keys.append(_taproot_output_secret(key.secret, script.data[2:], merkle_root))
+            else:
+                keys.append(key.secret)
         return keys
 
     def run(self, case: Case) -> Result:

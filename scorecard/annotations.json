@@ -10,7 +10,17 @@
     "S2": "Signed with correct outputs. Whether the lock-and-ransom output would be shown as change cannot be seen at library level: embit leaves change detection to the device.",
     "S9c1": "embit stops with its multi-party message and reports input 1 as belonging to another signer. This case has one signer and a NUMS taproot input that needs no share, so it is recorded as a skip, not a pass.",
     "S9d": "embit counts its own input despite the host's NUMS claim: the outputs and signatures are correct. The BIP 375 reference validator is not applied to this case, because the returned PSBT still carries the host's NUMS marking and the validator would drop that input.",
-    "S9c1-TR": "embit stops with its multi-party message, as for S9c1. A NUMS input needs no share, but it is still another party's input, so this is recorded as a skip."
+    "S9c1-TR": "embit stops with its multi-party message, as for S9c1. A NUMS input needs no share, but it is still another party's input, so this is recorded as a skip.",
+    "BIP375-I16@1.2.0": "Same as bip375@1.1.1 I10 (renumbered): embit holds the key for this input, so it drops the per-input ECDH share that has no DLEQ proof and writes a correct global share instead. The PSBT it returns is valid. BIP 375 only requires verifying proofs for inputs the signer has no key for, so whether this counts as a failure is an open question for the maintainers.",
+    "BIP375-I17@1.2.0": "Same as bip375@1.1.1 I12 (renumbered): embit replaces the per-input share that carries an invalid DLEQ proof with a correct global one, and the returned PSBT passes the reference validator. Open question: refuse, or repair fields on inputs the signer controls?",
+    "BIP375-I18@1.2.0": "New in 1.2.0: I17 with no PSBT_OUT_SCRIPT on the silent-payment output. embit repairs it the same way as I17 and returns a PSBT that passes the reference validator.",
+    "BIP375-I24@1.2.0": "Same as bip375@1.1.1 I14 (renumbered): embit replaces the per-input share, but the input still has no BIP 32 derivation, so other parties cannot verify the returned PSBT.",
+    "BIP375-I37@1.2.0": "New in 1.2.0: the input already carries a signature with a non-ALL sighash (0x02) and declares no PSBT_IN_SIGHASH_TYPE. embit signs anyway; the returned PSBT fails the reference validator (input_eligibility). embit's check reads the declared field, not the sighash byte of signatures already present.",
+    "BIP375-I39@1.2.0": "New in 1.2.0: as I37, on an input that is not eligible for the shared secret. embit signs; the returned PSBT fails the reference validator (input_eligibility).",
+    "BIP375-I41@1.2.0": "New in 1.2.0: as I37, on a taproot input. embit signs; the returned PSBT fails the reference validator (input_eligibility). Before the adapter tweaked bip375@1.2.0's internal taproot keys this case did not reach the signing step.",
+    "BIP375-I43@1.2.0": "New in 1.2.0: SIGHASH_DEFAULT (0x00) declared on a non-taproot input, where it is not a valid sighash. embit signs; the returned PSBT fails the reference validator (input_eligibility).",
+    "BIP375-I45@1.2.0": "New in 1.2.0 (draft rule): an input is already signed before every silent-payment output has PSBT_OUT_SCRIPT. embit computes the outputs and signs; the returned PSBT passes the reference validator, but the earlier signature committed to an unfinished transaction.",
+    "BIP375-V15@1.2.0": "New in 1.2.0: an uncompressed P2PKH input must not contribute to the shared secret (BIP 352 counts only compressed keys). embit counts every P2PKH input as eligible (silent_payments/sp.py get_eligible_inputs does not check the key's encoding), so it derives a different output and refuses the valid PSBT: PSBT_OUT_SCRIPT does not match."
   },
   "krux": {
     "S7": "Krux recognises an output labeled 0xFFFFFFFF as its own and derives the labeled key correctly. It lists it as a self-transfer, which is right: only label 0 is change.",
@@ -47,7 +57,8 @@
     "D1": "Skipped: the crate has no screen. Display cases need a device.",
     "EXT375-I17": "Skipped: the crate signed, but this case is about a DLEQ proof, which rust-psbt leaves to its caller by design (its own test for this vector is ignored). The BIP 375 reference code refuses the returned PSBT, so the check works at the caller level. The same applies to I20, I47 and I48 (derived scripts).",
     "EXT375-I10": "Skipped: refused only because no output script was ever derived; the crate does not derive them. The same applies to I18.",
-    "EXT375-V03": "Skipped: the vector gives a P2WPKH input with only a witness UTXO. rust-psbt's strict signer refuses to sign it without the previous transaction (BIP 174). The crate's own tests sign this vector with the checks switched off."
+    "EXT375-V03": "Skipped: the vector gives a P2WPKH input with only a witness UTXO. rust-psbt's strict signer refuses to sign it without the previous transaction (BIP 174). The crate's own tests sign this vector with the checks switched off.",
+    "BIP375-V14@1.2.0": "New in 1.2.0 results (bip375@1.1.1 V12 was skipped): input 0 is a taproot input that declares no PSBT_IN_SIGHASH_TYPE and already carries a SIGHASH_ALL script-path signature. rust-psbt expects SIGHASH_DEFAULT for an undeclared taproot input and rejects the existing signature as a mismatch (roles/signer.rs SignableInput::verify: SighashMismatch), though for taproot ALL and DEFAULT sign the same transaction."
   },
   "bitbox02": {
     "BB-CTRL-SEND": "Signed correctly. The device generated the silent-payment output itself and it matches the independent BIP 352 derivation; every signature verifies.",
@@ -129,6 +140,12 @@
     "S9d": "Refused with 'an input the policy cleared could not be signed' when the host marks the device's own taproot input as NUMS. A refusal is allowed.",
     "S9d-TR": "Same as S9d on a taproot-only transaction.",
     "P1": "Refused by the partial-signing gate: with a tweak that does not match, Kern does not recognise the input as its own and treats it as another signer's. It signs nothing, but not through a tweak check of its own.",
-    "P2": "Refused by the partial-signing gate for the same reason as P1."
+    "P2": "Refused by the partial-signing gate for the same reason as P1.",
+    "BIP375-I17@1.2.0": "Same as bip375@1.1.1 I12 (renumbered): Kern owns every input, so it writes one global share with its own proof and does not check the input-level proof (sp_psbt.c write_share / write_input_shares). The invalid input-level proof stays in the returned PSBT beside a valid global share. The 1.2.0 reference validator checks that proof and fails the PSBT; the 1.1.1 validator passed it.",
+    "BIP375-I18@1.2.0": "New in 1.2.0: I17 with no PSBT_OUT_SCRIPT on the silent-payment output. Same behaviour: Kern signs and the invalid input-level proof stays in the returned PSBT, which fails the reference validator.",
+    "BIP375-I37@1.2.0": "New in 1.2.0: the input already carries a signature with a non-ALL sighash and declares no PSBT_IN_SIGHASH_TYPE. Kern checks only the declared field (sp_psbt.c sp_psbt_raw_sighash_is_all), not the sighash byte of signatures already present, so it signs.",
+    "BIP375-I41@1.2.0": "New in 1.2.0: as I37, on a taproot input. Kern signs for the same reason.",
+    "BIP375-I45@1.2.0": "New in 1.2.0 (draft rule): an input is already signed before every silent-payment output has PSBT_OUT_SCRIPT. Kern computes the outputs and signs; it does not look at signatures already in the PSBT.",
+    "BIP375-V08@1.2.0": "New in 1.2.0: a P2TR input declares SIGHASH_DEFAULT (0x00), which for taproot signs the same as SIGHASH_ALL. Kern refuses it (\"silent payment outputs beside a sighash other than ALL\"): sp_psbt_raw_sighash_is_all treats any declared value other than ALL as unsupported, taproot or not."
   }
 }
