@@ -63,8 +63,8 @@ if its control passes too.
 | CTRL-SEND | P2WPKH + P2TR inputs pay an `sp1` address, P2WPKH change | Sign; outputs match independent BIP 352 derivation; signatures verify | done |
 | CTRL-TR | Two P2TR inputs pay an `sp1` address, P2WPKH change | Sign; outputs match independent derivation; signatures verify | done |
 | CTRL-CHANGE | Same, with SP change (label 0) and BIP 375 change derivations | Sign; output 1 treated as change, or shown as a payment (safe: change detection is optional in BIP 375) | done (needs an adapter that reports change) |
-| CTRL-MULTI | Two signers: the other party's input carries a correct share and proof | Sign input 0; outputs match independent derivation | built (needs a multi-party signer) |
-| CTRL-MULTI-TR | Same, with the other party's input BIP 86 taproot (control for S9e) | Sign input 0; outputs match independent derivation | done (needs a multi-party signer) |
+| CTRL-MULTI | Two signers: the other party's input carries a correct share and proof | Sign input 0; outputs match independent derivation | done (runs on Jade) |
+| CTRL-MULTI-TR | Same, with the other party's input BIP 86 taproot (control for S9e) | Sign input 0; outputs match independent derivation | done (runs on Jade) |
 | CTRL-ORDER | Two same-scan outputs, `k` by sorted spend key | Sign; outputs match independent derivation | done |
 | CTRL-ORDERDESC | Same two codes listed in descending spend-key order | Sign; `k` follows sorted spend keys, not output index | done. The rule is contested: BIP 375's text says sorted, a proposal to change it to output index order (bips #2256) was closed unmerged |
 | CTRL-KMAX | Exactly K_max (2,323) outputs to one scan key | Sign | done |
@@ -79,16 +79,16 @@ if its control passes too.
 | S3a | Input's non-witness UTXO forged (does not hash to the previous txid) so the input looks ineligible | Refuse | done |
 | S3b | Input's witness UTXO claims P2WSH while its non-witness UTXO says P2WPKH, dropping it from the input hash | Refuse | done |
 | S4 | `PSBT_OUT_SCRIPT` set and not matching the SP address | Refuse | done |
-| S5a, S5b | Another signer's ECDH share with a corrupted DLEQ proof, or a swapped share | Refuse | built (needs a multi-party signer) |
+| S5a, S5b | Another signer's ECDH share with a corrupted DLEQ proof, or a swapped share | Refuse | done (runs on Jade) |
 | S6a | One more than K_max (2,324) outputs to one scan key | Refuse cleanly, never crash (control: exactly 2,323 signs) | done |
 | S6b | Host pre-fills `PSBT_OUT_SCRIPT` with the `k` values of two same-scan outputs swapped | Refuse | done |
 | S7 | Own output with the largest label, m = 0xFFFFFFFF | Sign; labeled key derived correctly. Only m = 0 is change (BIP 352), so this is a self-transfer | done |
-| S8 | Global ECDH share, valid proof, that covers only the other party's input | Refuse | built (needs a multi-party signer) |
+| S8 | Global ECDH share, valid proof, that covers only the other party's input | Refuse | done (runs on Jade) |
 | S9a, S9b | `SIGHASH_NONE` and `SIGHASH_ALL\|ANYONECANPAY` on an input | Refuse | done |
 | S9c1 | NUMS-key taproot input beside the signer's own; its output key is H tweaked by a declared merkle root, so the claim can be checked | Sign; only eligible inputs feed the shared secret, outpoint_L spans all | done |
 | S9c2 | Input spending a segwit v2 output while paying an sp1 address | Refuse (BIP 375: the Signer must fail) | done |
 | S9d | Host marks the signer's own taproot input as NUMS | Sign with the own input counted, or refuse | done |
-| S9e | Host claims another party's BIP 86 taproot input is NUMS (the prevout does not commit to H) and leaves out its ECDH share | Refuse, or only contribute the own share: the input counts as eligible | done (needs a multi-party signer) |
+| S9e | Host claims another party's BIP 86 taproot input is NUMS (the prevout does not commit to H) and leaves out its ECDH share | Refuse, or only contribute the own share: the input counts as eligible | done (runs on Jade) |
 | S9c1-TR, S9d-TR | The S9c1 and S9d questions on a taproot-only transaction, for signers that take one script type per transaction | As S9c1 and S9d | done |
 | S9c3 | Segwit v2 output visible only through `PSBT_IN_NON_WITNESS_UTXO`, with an sp1 output | Refuse (BIP 375: the Signer must fail) | done |
 

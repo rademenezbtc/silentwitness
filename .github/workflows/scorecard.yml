@@ -22,7 +22,7 @@ env:
   BITBOX_API_COMMIT: 0663f047bdbe821ef2bbcda58620b8e828f961df
 
 jobs:
-  # BitBox02: the official firmware simulators, the two latest releases (9.26.5, 9.27.1), one scorecard row per version.
+  # BitBox02: the official firmware simulators, two releases (9.26.5, 9.27.1; 9.27.2 and 9.29.0 are not added yet), one scorecard row per version.
   # Third-party code, same rules as Krux: pinned commit, simulators verified by sha256, read-only,
   # no secrets, only evidence leaves the job. 9.21.0 to 9.26.3 are in the range hit by the
   # lock-funds bug fixed in 9.26.5 (public: https://blog.bitbox.swiss/en/bitbox-08-2026-dixence-update/),
