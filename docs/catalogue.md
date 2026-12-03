@@ -36,6 +36,21 @@ that the adaptation would erase (a missing key origin: I14, I21; a script kind t
 I18); a legacy input (V01); an input with no key, which needs partial signing (V10, V11, V19); a
 taproot script computed from the key as given (V12, V20).
 
+### Raw keys on a signer that runs its own firmware (Jade)
+
+The `jade` adapter runs Jade's firmware unchanged (libjade), and Jade derives every key from its
+seed. The stand-in-wallet trick used for Kern would need a patched firmware, so the 44 vectors are
+skipped on Jade, each with that reason. Jade runs the seeded `attacks` suite instead.
+
+### TX_MODIFIABLE absent counts as zero
+
+When a Signer sets `PSBT_OUT_SCRIPT` for a silent-payment output, BIP 375 asks that the Inputs and
+Outputs Modifiable flags be False. BIP 370 lets a PSBT say that "by setting the appropriate bits in
+`PSBT_GLOBAL_TX_MODIFIABLE` to 0 or by removing the field entirely". The reference validator reads
+the field's bytes and rejects a missing one. libwally never writes the field when it is zero, so the
+judge writes an absent field out as `0x00` before running the validator; a field that is present is
+validated as it is.
+
 There are no official BIP 376 vectors yet: [bips #2139](https://github.com/bitcoin/bips/pull/2139), which added them, was closed unmerged on 2026-09-23. They will be added if and when a replacement lands.
 
 ## Controls

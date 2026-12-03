@@ -38,9 +38,16 @@ def _kern() -> Adapter:
     return Kern()
 
 
+def _jade() -> Adapter:
+    from .jade import Jade
+
+    return Jade()
+
+
 ADAPTERS: dict[str, Callable[[], Adapter]] = {
     "bitbox02": _bitbox02,
     "embit": _embit,
+    "jade": _jade,
     "kern": _kern,
     "krux": _krux,
     "rust-psbt": _rust_psbt,
