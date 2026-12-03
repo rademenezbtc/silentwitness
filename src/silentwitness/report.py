@@ -16,6 +16,7 @@ from datetime import datetime
 from functools import cache
 from html import escape
 from pathlib import Path
+from urllib.parse import quote
 
 VERDICT = {
     "pass": ("✓", "Pass"),
@@ -425,6 +426,30 @@ def _signer_section(run: dict, annotations: dict, full: int = 0) -> str:
 </section>"""
 
 
+# The logo: a circle split into a tick (must sign) and a cross (must refuse). The tick, the cross
+# and the gap are cut out with a mask, so the page background shows through in both themes.
+_LOGO_SHAPES = (
+    '<mask id="{id}" maskUnits="userSpaceOnUse" x="0" y="0" width="160" height="160">'
+    '<rect width="160" height="160" fill="#fff"/><path d="M80 0V160" stroke="#000" stroke-width="6"/>'
+    '<g fill="none" stroke="#000" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="M30 82 44 96 66 64"/><path d="M98 64 126 96M126 64 98 96"/></g></mask>'
+    '<g mask="url(#{id})"><path class="l" d="M80 4A76 76 0 0 0 80 156Z" fill="{left}"/>'
+    '<path class="r" d="M80 4A76 76 0 0 1 80 156Z" fill="#D9480F"/></g>'
+)
+LOGO_SVG = (
+    '<svg viewBox="0 0 160 160" aria-hidden="true" focusable="false">'
+    + _LOGO_SHAPES.format(id="sw-logo-cut", left="currentColor")
+    + "</svg>"
+)
+_FAVICON_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">'
+    "<style>@media (prefers-color-scheme: dark){.l{fill:#e4e9ef}}</style>"
+    + _LOGO_SHAPES.format(id="c", left="#1c2633")
+    + "</svg>"
+)
+# Fully percent-encoded, so the page source holds no URL at all (the xmlns is not a request).
+FAVICON = "data:image/svg+xml," + quote(_FAVICON_SVG, safe="")
+
 CSS = """
 :root{
   --paper:#f4f6f8; --sheet:#ffffff; --ink:#1c2633; --soft:#5b6878; --rule:#d6dde5;
@@ -455,8 +480,10 @@ a{color:var(--link)}
 a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--link);outline-offset:2px}
 code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.86em}
 .wrap{max-width:1120px;margin:0 auto;padding:0 24px}
-header.top{display:flex;justify-content:space-between;align-items:baseline;padding:22px 0 0}
-.brand{font-weight:700;letter-spacing:-.01em;font-size:1.05rem}
+header.top{display:flex;justify-content:space-between;align-items:center;padding:22px 0 0}
+.brand{display:inline-flex;align-items:center;gap:10px;font-size:1.15rem;letter-spacing:-.01em;color:var(--ink)}
+.brand svg{width:32px;height:32px;flex:none}
+.brand b{font-weight:700}
 .top nav a{margin-left:18px;font-size:.95rem}
 .top nav{display:flex;align-items:baseline;flex-wrap:wrap;justify-content:flex-end}
 .theme{display:none;font:inherit;font-size:.9rem;align-items:center;gap:8px;margin-left:18px;
@@ -577,7 +604,7 @@ body.f-fail .case:not(.v-fail),body.f-skip .case:not(.v-skip),body.f-pass .case:
 footer{color:var(--soft);font-size:.9rem;padding:28px 0 60px;border-top:1px solid var(--rule);margin-top:48px}
 footer p{max-width:72ch}
 @media (max-width:760px){
-  header.top{flex-direction:column;gap:6px}
+  header.top{flex-direction:column;align-items:flex-start;gap:10px}
   .top nav{justify-content:flex-start}
   .top nav a{margin:0 16px 0 0}
   .theme{margin-left:0}
@@ -680,13 +707,14 @@ def render(runs: list[dict], annotations: dict, repo: str) -> str:
 <title>SilentWitness scorecard</title>
 <meta name="description" content="How Bitcoin hardware signers handle hostile silent-payment PSBTs, with evidence.">
 <meta name="color-scheme" content="light dark">
+<link rel="icon" href="{FAVICON}">
 <script>{HEAD_JS}</script>
 <style>{CSS}</style>
 </head>
 <body>
 <div class="wrap">
 <header class="top">
-  <span class="brand">SilentWitness</span>
+  <span class="brand">{LOGO_SVG}<span>Silent<b>Witness</b></span></span>
   <nav><a href="{escape(repo)}">Source</a><a href="{escape(repo)}/blob/main/docs/catalogue.md">Case catalogue</a><a href="{escape(repo)}/blob/main/docs/disclosure-policy.md">Disclosure policy</a>{THEME_BUTTON}</nav>
 </header>
 <section class="hero">
