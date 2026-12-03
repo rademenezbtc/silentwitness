@@ -132,8 +132,11 @@ class Scenario:
         pr.put(self.inputs[idx].entries, pr.PSBT_IN_SP_ECDH_SHARE, share, key_data=scan)
         pr.put(self.inputs[idx].entries, pr.PSBT_IN_SP_DLEQ, proof, key_data=scan)
 
-    def add_p2tr(self, path: str, amount: int, non_witness: bool = False) -> int:
-        w = self.user.wallet
+    def add_p2tr(
+        self, path: str, amount: int, non_witness: bool = False, owner: Party | None = None
+    ) -> int:
+        """BIP 86 P2TR input. `owner` is another party's input (a second signer)."""
+        w = (owner or self.user).wallet
         priv = w.priv(path)
         internal = xonly(point(priv))
         q_priv, q = taproot_output_key(priv)

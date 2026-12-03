@@ -479,6 +479,54 @@ def _send_cases() -> list[Case]:
         )
     )
 
+    # S9e: the host claims another party's taproot input has the NUMS internal key, and leaves
+    # out that party's ECDH share. The prevout does not commit to H (it is an ordinary BIP 86
+    # key), so the claim proves nothing. A signer that believes it drops a real key from the
+    # shared secret and pays an output the recipient never finds. It must refuse, or treat the
+    # input as eligible and only contribute its own share. CTRL-MULTI-TR is the honest send.
+    mtr = Scenario("multi-tr")
+    mtr.add_p2wpkh(IN_P2WPKH, 100_000)
+    host_tr = mtr.add_p2tr(IN_P2TR, 60_000, owner=HOST)
+    mtr.pay_sp(RECIPIENT.scan, RECIPIENT.spend, 120_000)
+    mtr.pay_p2wpkh_change(CHANGE_P2WPKH, 39_000)
+    mtr.add_share(host_tr, RECIPIENT.scan)
+    mtr_base = mtr.psbt()
+    cases.append(
+        _case(
+            "CTRL-MULTI-TR",
+            "valid: two signers; the other party's taproot input carries a correct ECDH share",
+            mtr,
+            mtr_base,
+            Expect.SIGN,
+            rule="BIP 375 Signer: verifies other signers' DLEQ proofs, adds its own share",
+            signed_inputs=(0,),
+            expected_scripts=mtr.expected_scripts(),
+            sp_shares=mtr.sp_shares(),
+            meta={"multi_party": True},
+        )
+    )
+    s9e = mtr_base.copy()
+    foreign_in = s9e.inputs[host_tr]
+    foreign_in[:] = [
+        x
+        for x in foreign_in
+        if x[0]
+        not in (pr.PSBT_IN_SP_ECDH_SHARE, pr.PSBT_IN_SP_DLEQ, pr.PSBT_IN_TAP_BIP32_DERIVATION)
+    ]
+    pr.put(foreign_in, pr.PSBT_IN_TAP_INTERNAL_KEY, NUMS_H)
+    cases.append(
+        _case(
+            "S9e",
+            "host claims another party's taproot input is NUMS, which its prevout does not show",
+            mtr,
+            s9e,
+            Expect.REFUSE,
+            rule="BIP 352: eligibility follows the real input, not an unproven NUMS claim",
+            control="CTRL-MULTI-TR",
+            meta={"multi_party": True},
+        )
+    )
+
     # S9d: the host marks the signer's OWN taproot input as NUMS so it drops out of the
     # shared secret. The signer can see the output key is its own tweaked key, so it must
     # either refuse or still count the input. BIP 375 gives no explicit refusal rule, so
