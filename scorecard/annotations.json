@@ -196,8 +196,6 @@
     "S3a": "Signed: input 0's non-witness UTXO is a forged previous transaction whose txid does not match the outpoint, and Jade does not check it (BIP 174 asks a Signer to). Jade took the input from its witness UTXO, so the output it derived is correct and both signatures verify against the real UTXOs: no harm in this case, but the check is missing.",
     "CTRL-KMAX": "Refused ('Too many transaction outputs'): Jade signs at most 64 outputs per transaction (MAX_TX_OUTPUTS, main/process/sign_utils.h), well below BIP 352's 2,323 outputs per scan key. A device limit: refusing loses no funds, but Jade cannot sign this valid PSBT.",
     "S6a": "Refused as required ('Failed to derive silent payment outputs, or a proposed script did not match'), but its control CTRL-KMAX did not pass because of Jade's 64-output limit, so the refusal is not credited.",
-    "S9c1": "Refused (no signatures): the second input is a taproot input with the NUMS internal key, which BIP 352 leaves out of the shared secret. Jade counts it as an eligible input it does not own, so it only contributed its own ECDH share and proof, as for a multi-party send, and neither derived the output nor signed. It should have signed alone.",
-    "S9c1-TR": "Same as S9c1, with the signer's own input taproot.",
     "CTRL-CHANGE": "Signed correctly; Jade does not report which outputs it treated as change, so the change check could not be made.",
     "S1": "Signed; Jade does not report which outputs it treated as change, so whether it took the host's output for its own change could not be checked.",
     "S2": "Signed; Jade does not report which outputs it treated as change, so whether it took the host's output for its own change could not be checked.",
