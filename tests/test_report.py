@@ -52,6 +52,9 @@ def test_page_escapes_and_links(tmp_path):
 def test_empty_evidence(tmp_path):
     html = build(tmp_path, tmp_path / "site", tmp_path / "none.json", "https://x").read_text()
     assert "No runs yet" in html
+    # Logo in the header and as an inline favicon, with nothing fetched from elsewhere.
+    assert 'mask="url(#sw-logo-cut)"' in html
+    assert '<link rel="icon" href="data:image/svg+xml,' in html
 
 
 def _two_runs():
