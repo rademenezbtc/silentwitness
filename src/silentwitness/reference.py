@@ -18,6 +18,7 @@ import sys
 import types
 from functools import cache
 
+from . import psbt_raw as _pr
 from . import vectors as _vectors
 from .vectors import REPO_ROOT
 
@@ -75,11 +76,37 @@ def vector_set_of(source: str) -> str | None:
         return None
 
 
+PSBT_GLOBAL_TX_MODIFIABLE = 0x06
+
+
+def _explicit_tx_modifiable(psbt_b64: str) -> str:
+    """The same PSBT with an absent PSBT_GLOBAL_TX_MODIFIABLE written out as 0x00.
+
+    BIP 370 lets a PSBT v2 freeze its inputs and outputs "by setting the appropriate bits in
+    PSBT_GLOBAL_TX_MODIFIABLE to 0 or by removing the field entirely", and BIP 375 only asks that
+    the Inputs and Outputs Modifiable flags be False once a Signer sets PSBT_OUT_SCRIPT. The
+    reference validator reads the field's bytes and rejects an absent one. libwally, and every
+    signer built on it (Jade), never writes the field when it is zero, so it would fail a rule it
+    keeps. A field that is present is left exactly as it is, so non-zero flags still fail."""
+    try:
+        raw = _pr.parse(psbt_b64)
+    except _pr.PSBTParseError:
+        return psbt_b64  # let the validator report it
+    if _pr.get(raw.globals, _pr.PSBT_GLOBAL_VERSION) != (2).to_bytes(4, "little"):
+        return psbt_b64
+    if any(t == PSBT_GLOBAL_TX_MODIFIABLE for t, _, _ in raw.globals):
+        return psbt_b64
+    _pr.put(raw.globals, PSBT_GLOBAL_TX_MODIFIABLE, b"\x00")
+    return raw.to_base64()
+
+
 def validate(
     psbt_b64: str, checks: tuple[str, ...] = CHECKS, vector_set: str | None = None
 ) -> tuple[bool, str]:
     """Run the BIP 375 reference checks with the validator of `vector_set` (default: the
-    official one). Returns (valid, message)."""
+    official one). Returns (valid, message). An absent PSBT_GLOBAL_TX_MODIFIABLE counts as
+    zero, as BIP 370 defines it (see _explicit_tx_modifiable)."""
+    psbt_b64 = _explicit_tx_modifiable(psbt_b64)
     psbt_cls, fns = _checks(validator_for(vector_set))
     name = "psbt_structure"  # a draft validator can raise ValidationError while parsing
     try:

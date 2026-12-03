@@ -1,6 +1,6 @@
 name: scorecard
 
-# Runs every suite against every adapter that works in CI (embit, Krux, Kern, rust-psbt, BitBox02 on each firmware simulator), builds the
+# Runs every suite against every adapter that works in CI (embit, Krux, Kern, Jade, rust-psbt, BitBox02 on each firmware simulator), builds the
 # scorecard page and publishes it to GitHub Pages. Only unreleased signer code runs
 # here, plus BitBox02 releases whose bug is fixed and public; other released-firmware
 # results stay private until the disclosure policy allows.
@@ -206,8 +206,69 @@ jobs:
           path: evidence/rust-psbt
           retention-days: 90
 
+  # Jade is third-party code too: same rules as Krux. libjade is Jade's own native Linux build of
+  # the firmware (its CI tests run on it); the ESP-IDF toolchain is not used, only the mbedtls and
+  # http_parser sources from an ESP-IDF checkout. Built in CI mode, so screens auto-confirm.
+  # Bump JADE_COMMIT to test a newer one. Only its evidence leaves the job.
+  jade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # macgyver13/Jade branch sp-core (silent payments, unreleased, not proposed upstream).
+      JADE_REPO: macgyver13/Jade
+      JADE_COMMIT: ed5c3e44f9293aea380d28682d59a18f78fe3422
+      # The libwally-core commit sp-core pins exists only on the author's fork.
+      JADE_LIBWALLY_REPO: macgyver13/libwally-core
+      # Jade's Dockerfile pins this ESP-IDF; libjade takes mbedtls and http_parser from it.
+      ESP_IDF_TAG: v5.5.5
+      ESP_IDF_COMMIT: b774170ff46c393eeb5e495ea37936038d3f4f4f
+      # espressif/cbor as Jade's dependencies.lock pins it (0.6.1~4).
+      CBOR_URL: https://components-file.espressif.com/components/espressif/cbor/0.6.1~4/espressif__cbor-v0.6.1_4.zip
+      CBOR_SHA256: b2cc204109b5e53de9e2b16154b3f91f6abcf122e4f605badb681aeaabf9a642
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - run: sudo apt-get update && sudo apt-get install -y cmake zlib1g-dev
+      - name: Fetch Jade at the pinned commit
+        run: |
+          git clone "https://github.com/$JADE_REPO.git" "$RUNNER_TEMP/jade"
+          git -C "$RUNNER_TEMP/jade" checkout "$JADE_COMMIT"
+          git -C "$RUNNER_TEMP/jade" config submodule.components/libwally-core/upstream.url "https://github.com/$JADE_LIBWALLY_REPO.git"
+          # Only what the native build needs.
+          git -C "$RUNNER_TEMP/jade" submodule update --init --recursive components/libwally-core/upstream components/esp32_bc-ur components/esp32_deflate components/esp32_bsdiff
+      - name: Fetch the ESP-IDF sources and the cbor component libjade builds with
+        run: |
+          git clone --depth 1 --branch "$ESP_IDF_TAG" https://github.com/espressif/esp-idf.git "$RUNNER_TEMP/esp-idf"
+          test "$(git -C "$RUNNER_TEMP/esp-idf" rev-parse HEAD)" = "$ESP_IDF_COMMIT"
+          git -C "$RUNNER_TEMP/esp-idf" submodule update --init --depth 1 components/mbedtls/mbedtls
+          curl -sSfL -o "$RUNNER_TEMP/cbor.zip" "$CBOR_URL"
+          echo "$CBOR_SHA256  $RUNNER_TEMP/cbor.zip" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/jade/managed_components/espressif__cbor"
+          python -m zipfile -e "$RUNNER_TEMP/cbor.zip" "$RUNNER_TEMP/jade/managed_components/espressif__cbor"
+      - name: Build libjade
+        working-directory: ${{ runner.temp }}/jade
+        env:
+          IDF_PATH: ${{ runner.temp }}/esp-idf
+        run: |
+          ./libjade/make_libjade.sh Debug
+          pip install .   # jadepy
+      - name: Run all suites against Jade
+        env:
+          SW_JADE_DAEMON: ${{ runner.temp }}/jade/build_linux/libjade/libjade_daemon
+          SW_JADE_DIR: ${{ runner.temp }}/jade
+        run: |
+          silentwitness run --adapter jade --suite all --out evidence/jade --note "CI ${{ github.sha }}" || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jade-evidence
+          path: evidence/jade
+          retention-days: 90
+
   build:
-    needs: [krux, kern, rust-psbt, bitbox02]
+    needs: [krux, kern, rust-psbt, bitbox02, jade]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -228,6 +289,10 @@ jobs:
         with:
           name: kern-evidence
           path: evidence/kern
+      - uses: actions/download-artifact@v4
+        with:
+          name: jade-evidence
+          path: evidence/jade
       - uses: actions/download-artifact@v4
         with:
           name: rust-psbt-evidence

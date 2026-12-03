@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .. import psbt_raw as pr
-from .._secp import N
+from .._secp import GE, N, tagged_hash
 from ..crypto import (
     TestWallet,
     even_y_priv,
@@ -44,6 +44,7 @@ SPEND_PATH = "m/352h/1h/0h/0h/0"
 SEQUENCE = 0xFFFFFFFD
 # BIP 341's NUMS point H: a taproot input with this internal key is not eligible (BIP 352)
 NUMS_H = bytes.fromhex("50929b74c1a04954b78b4b6035e97a5e078a5a0f28ec96d547bfee9ace803ac0")
+PSBT_IN_TAP_MERKLE_ROOT = 0x18
 
 
 class Party:
@@ -131,8 +132,11 @@ class Scenario:
         pr.put(self.inputs[idx].entries, pr.PSBT_IN_SP_ECDH_SHARE, share, key_data=scan)
         pr.put(self.inputs[idx].entries, pr.PSBT_IN_SP_DLEQ, proof, key_data=scan)
 
-    def add_p2tr(self, path: str, amount: int, non_witness: bool = False) -> int:
-        w = self.user.wallet
+    def add_p2tr(
+        self, path: str, amount: int, non_witness: bool = False, owner: Party | None = None
+    ) -> int:
+        """BIP 86 P2TR input. `owner` is another party's input (a second signer)."""
+        w = (owner or self.user).wallet
         priv = w.priv(path)
         internal = xonly(point(priv))
         q_priv, q = taproot_output_key(priv)
@@ -158,8 +162,15 @@ class Scenario:
         seed = sha256(f"silentwitness/ineligible/{self.tag}/{kind}/{len(self.inputs)}".encode())
         e: list[pr.Entry] = []
         if kind == "nums":
-            spk = p2tr_script(seed)  # any 32 bytes: the output key of a script-path-only output
+            # A claim the signer can check: the output key is H tweaked by the declared merkle
+            # root (one OP_TRUE leaf), as a script-path-only output is built. An internal key the
+            # prevout does not commit to proves nothing, and a careful signer ignores it.
+            leaf = b"\x51"
+            root = tagged_hash("TapLeaf", b"\xc0" + ser_compact(len(leaf)) + leaf)
+            tweak = int32(tagged_hash("TapTweak", NUMS_H + root))
+            spk = p2tr_script(xonly(GE.from_bytes_xonly(NUMS_H) + point(tweak)))
             pr.put(e, pr.PSBT_IN_TAP_INTERNAL_KEY, NUMS_H)
+            pr.put(e, PSBT_IN_TAP_MERKLE_ROOT, root)
         elif kind == "v2":
             spk = b"\x52\x20" + seed
         else:

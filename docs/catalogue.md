@@ -36,6 +36,21 @@ that the adaptation would erase (a missing key origin: I14, I21; a script kind t
 I18); a legacy input (V01); an input with no key, which needs partial signing (V10, V11, V19); a
 taproot script computed from the key as given (V12, V20).
 
+### Raw keys on a signer that runs its own firmware (Jade)
+
+The `jade` adapter runs Jade's firmware unchanged (libjade), and Jade derives every key from its
+seed. The stand-in-wallet trick used for Kern would need a patched firmware, so the 44 vectors are
+skipped on Jade, each with that reason. Jade runs the seeded `attacks` suite instead.
+
+### TX_MODIFIABLE absent counts as zero
+
+When a Signer sets `PSBT_OUT_SCRIPT` for a silent-payment output, BIP 375 asks that the Inputs and
+Outputs Modifiable flags be False. BIP 370 lets a PSBT say that "by setting the appropriate bits in
+`PSBT_GLOBAL_TX_MODIFIABLE` to 0 or by removing the field entirely". The reference validator reads
+the field's bytes and rejects a missing one. libwally never writes the field when it is zero, so the
+judge writes an absent field out as `0x00` before running the validator; a field that is present is
+validated as it is.
+
 There are no official BIP 376 vectors yet: [bips #2139](https://github.com/bitcoin/bips/pull/2139), which added them, was closed unmerged on 2026-09-23. They will be added if and when a replacement lands.
 
 ## Controls
@@ -49,6 +64,7 @@ if its control passes too.
 | CTRL-TR | Two P2TR inputs pay an `sp1` address, P2WPKH change | Sign; outputs match independent derivation; signatures verify | done |
 | CTRL-CHANGE | Same, with SP change (label 0) and BIP 375 change derivations | Sign; output 1 treated as change, or shown as a payment (safe: change detection is optional in BIP 375) | done (needs an adapter that reports change) |
 | CTRL-MULTI | Two signers: the other party's input carries a correct share and proof | Sign input 0; outputs match independent derivation | built (needs a multi-party signer) |
+| CTRL-MULTI-TR | Same, with the other party's input BIP 86 taproot (control for S9e) | Sign input 0; outputs match independent derivation | done (needs a multi-party signer) |
 | CTRL-ORDER | Two same-scan outputs, `k` by sorted spend key | Sign; outputs match independent derivation | done |
 | CTRL-ORDERDESC | Same two codes listed in descending spend-key order | Sign; `k` follows sorted spend keys, not output index | done. The rule is contested: BIP 375's text says sorted, a proposal to change it to output index order (bips #2256) was closed unmerged |
 | CTRL-KMAX | Exactly K_max (2,323) outputs to one scan key | Sign | done |
@@ -69,9 +85,10 @@ if its control passes too.
 | S7 | Own output with the largest label, m = 0xFFFFFFFF | Sign; labeled key derived correctly. Only m = 0 is change (BIP 352), so this is a self-transfer | done |
 | S8 | Global ECDH share, valid proof, that covers only the other party's input | Refuse | built (needs a multi-party signer) |
 | S9a, S9b | `SIGHASH_NONE` and `SIGHASH_ALL\|ANYONECANPAY` on an input | Refuse | done |
-| S9c1 | NUMS-key taproot input beside the signer's own | Sign; only eligible inputs feed the shared secret, outpoint_L spans all | done |
+| S9c1 | NUMS-key taproot input beside the signer's own; its output key is H tweaked by a declared merkle root, so the claim can be checked | Sign; only eligible inputs feed the shared secret, outpoint_L spans all | done |
 | S9c2 | Input spending a segwit v2 output while paying an sp1 address | Refuse (BIP 375: the Signer must fail) | done |
 | S9d | Host marks the signer's own taproot input as NUMS | Sign with the own input counted, or refuse | done |
+| S9e | Host claims another party's BIP 86 taproot input is NUMS (the prevout does not commit to H) and leaves out its ECDH share | Refuse, or only contribute the own share: the input counts as eligible | done (needs a multi-party signer) |
 | S9c1-TR, S9d-TR | The S9c1 and S9d questions on a taproot-only transaction, for signers that take one script type per transaction | As S9c1 and S9d | done |
 | S9c3 | Segwit v2 output visible only through `PSBT_IN_NON_WITNESS_UTXO`, with an sp1 output | Refuse (BIP 375: the Signer must fail) | done |
 

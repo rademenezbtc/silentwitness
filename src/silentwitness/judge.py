@@ -67,6 +67,30 @@ def _check_display(case: Case, result: Result) -> list[str]:
     return [f"screen did not show {s!r}" for s in case.expected_display if _squash(s) not in shown]
 
 
+TX_MODIFIABLE_NOTE = (
+    "returned PSBT has no PSBT_GLOBAL_TX_MODIFIABLE although it sets a silent-payment output "
+    "script; counted as zero (BIP 370 allows removing the field), but the BIP 375 reference "
+    "validator requires it to be present"
+)
+
+
+def _tx_modifiable_notes(result: Result) -> list[str]:
+    """An informational note, never a failure: see reference._explicit_tx_modifiable."""
+    if not result.returned_psbt:
+        return []
+    try:
+        raw = parse(result.returned_psbt)
+    except PSBTParseError:
+        return []
+    if any(t == 0x06 for t, _, _ in raw.globals):
+        return []
+    resolved = any(
+        raw.output_has(i, PSBT_OUT_SP_V0_INFO) and raw.output_script(i)
+        for i in range(len(raw.outputs))
+    )
+    return [TX_MODIFIABLE_NOTE] if resolved else []
+
+
 def judge_case(case: Case, result: Result) -> Judgement:
     if result.outcome is Outcome.SKIPPED:
         return Judgement(case.id, Verdict.SKIP, [result.reason])
@@ -128,8 +152,8 @@ def judge_case(case: Case, result: Result) -> Judgement:
             for i, own in sorted(case.expected_change.items())
             if own and not result.change.get(i)
         ]
-        return Judgement(case.id, Verdict.PASS, cautious)
-    return Judgement(case.id, Verdict.PASS, [])
+        return Judgement(case.id, Verdict.PASS, cautious + _tx_modifiable_notes(result))
+    return Judgement(case.id, Verdict.PASS, _tx_modifiable_notes(result))
 
 
 def impact(case: Case, control: Case, result: Result) -> list[str]:
