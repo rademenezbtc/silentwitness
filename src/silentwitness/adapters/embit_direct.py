@@ -26,7 +26,6 @@ from .. import crypto, psbt_raw
 from ..model import Case, Outcome, Result
 from .base import Adapter, AdapterUnavailable
 
-
 PSBT_IN_TAP_MERKLE_ROOT = 0x18
 
 
