@@ -1,4 +1,9 @@
-# SilentWitness
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/silentwitness-logo-dark.svg">
+    <img src="docs/brand/silentwitness-logo.svg" alt="SilentWitness" width="280">
+  </picture>
+</h1>
 
 An open, device-independent test suite for Bitcoin hardware signers that support
 **silent payments** ([BIP 352](https://github.com/bitcoin/bips/blob/master/bip-0352.mediawiki),
