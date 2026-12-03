@@ -179,10 +179,6 @@ jobs:
         with:
           name: kern-evidence
           path: evidence/kern
-      - uses: actions/download-artifact@v4
-        with:
-          name: jade-evidence
-          path: evidence/jade
           retention-days: 90
 
   # rust-psbt (crate psbt-v2, PR #425) is third-party code too: same rules as Krux. The crate
@@ -293,6 +289,10 @@ jobs:
         with:
           name: kern-evidence
           path: evidence/kern
+      - uses: actions/download-artifact@v4
+        with:
+          name: jade-evidence
+          path: evidence/jade
       - uses: actions/download-artifact@v4
         with:
           name: rust-psbt-evidence

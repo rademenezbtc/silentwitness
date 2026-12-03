@@ -131,6 +131,8 @@ def _signer_name(run: dict) -> str:
         return "Kern (PR #221)" if "pythcoiner/Kern" in source else "Kern"
     if name.startswith("rust-psbt"):
         return "rust-psbt (PR #425)" if "macgyver/rust-psbt" in source else "rust-psbt"
+    if a.get("adapter") == "jade":
+        return "Jade (macgyver13 fork, sp-core)" if "macgyver13/Jade" in source else "Jade"
     if a.get("adapter") == "bitbox02":
         return f"BitBox02 firmware {a['version']} (simulator)" if a.get("version") else "BitBox02"
     return name
