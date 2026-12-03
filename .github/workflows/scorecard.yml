@@ -22,14 +22,16 @@ env:
   BITBOX_API_COMMIT: 0663f047bdbe821ef2bbcda58620b8e828f961df
 
 jobs:
-  # BitBox02: the official firmware simulators, two releases (9.26.5, 9.27.1; 9.27.2 and 9.29.0 are not added yet), one scorecard row per version.
+  # BitBox02: the official firmware simulators of the releases since the fix (9.26.5, 9.27.1, 9.29.0; 9.27.2 shipped no
+  # simulator), one scorecard row per version.
   # Third-party code, same rules as Krux: pinned commit, simulators verified by sha256, read-only,
   # no secrets, only evidence leaves the job. 9.21.0 to 9.26.3 are in the range hit by the
   # lock-funds bug fixed in 9.26.5 (public: https://blog.bitbox.swiss/en/bitbox-08-2026-dixence-update/),
   # so the disclosure policy allows publishing them. There is no 9.26.4 simulator. Anything
   # unexpected on fixed firmware is NOT a known bug: take the page down and follow
-  # docs/disclosure-policy.md. Simulator checksums come from tests/simulators.json at
-  # BITBOX_API_COMMIT in bitbox-api-rs.
+  # docs/disclosure-policy.md. Simulator checksums come from tests/simulators.json in
+  # bitbox-api-rs: at BITBOX_API_COMMIT, and for 9.29.0 at 8de5cab ("tests: add v9.29.0 simulator").
+  # The harness stays built at BITBOX_API_COMMIT.
   bitbox02-harness:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -63,6 +65,7 @@ jobs:
           # Fixed (9.26.5 and later)
           - { version: v9.26.5, affected: false, sha256: 21a394c3d7642e0a251b340fba9b601742ae98c3790e439b6258b55e1a4585bf }
           - { version: v9.27.1, affected: false, sha256: 0b049efb21dcf8a447e9f46c660c731e38fb83101023d4f80f1f423ddaa4126b }
+          - { version: v9.29.0, affected: false, sha256: 4680422baba4be26ad3d72ff3e6cc3c1d7cb95f5c4cb95f5acdf653a5bee53ed }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -114,7 +117,7 @@ jobs:
       # selfcustody/krux PR #925 (draft), head of notTanveer:feat/silent-payments-V2.
       # The older selfcustody/krux feat/silent-payments @ 0bec547 was tested before.
       KRUX_REPO: notTanveer/krux
-      KRUX_COMMIT: f13f76d3d587da966ed7ea31dba9c2163cb44876
+      KRUX_COMMIT: 52660b35900e2b9f78e1438d1031531aeb1541bc
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
