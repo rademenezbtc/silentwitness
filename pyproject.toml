@@ -15,7 +15,7 @@ dependencies = []
 [project.optional-dependencies]
 # embit with silent payments: PR diybitcoinhardware/embit#145, pinned to a commit.
 embit = [
-  "embit @ git+https://github.com/notTanveer/embit@e89d799a058163ee4751d1296d51a41ab9e8aedb",
+  "embit @ git+https://github.com/notTanveer/embit@3498a0925de495a993d2d33ef6cd65a4336dfb88",
 ]
 dev = ["pytest>=8", "ruff>=0.6"]
 
