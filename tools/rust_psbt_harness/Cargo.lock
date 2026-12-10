@@ -199,8 +199,8 @@ dependencies = [
 
 [[package]]
 name = "psbt-v2"
-version = "0.3.0"
-source = "git+https://git.rust-bitcoin.org/macgyver/rust-psbt.git?rev=eb4ccb24d85b4b24f75e9cf18d277487b8721fc5#eb4ccb24d85b4b24f75e9cf18d277487b8721fc5"
+version = "0.4.0"
+source = "git+https://git.rust-bitcoin.org/macgyver/rust-psbt.git?rev=c191a4121826eb122bde87fb29131466b59dd5c7#c191a4121826eb122bde87fb29131466b59dd5c7"
 dependencies = [
  "bitcoin",
  "bitcoin-consensus-encoding",

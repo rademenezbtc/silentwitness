@@ -38,7 +38,11 @@ TIMEOUT_S = 30.0
 # reasons is not a verdict on the crate. The vectors use placeholder prevout scripts that no
 # real key hashes to, and rust-psbt (correctly) checks the prevout against the input key. The
 # PR's own regenerated vectors (v1.2.0) fix the prevouts; until those are imported, skip.
-SCRIPTS_MISSING_ERRORS = ("SilentPaymentIncomplete", "MissingScript")
+SCRIPTS_MISSING_ERRORS = (
+    "SilentPaymentIncomplete",
+    "MissingScript",
+    "NewSilentPaymentSignerError: Incomplete",  # psbt-v2 0.4.0
+)
 
 # The two BIP 375 checks the crate leaves to its caller: DLEQ proofs and derived scripts.
 CALLER_CHECKS = ("ecdh_coverage", "output_scripts")
@@ -49,6 +53,11 @@ PLACEHOLDER_PREVOUT_ERRORS = (
     "UnverifiableUtxo",
     "MissingScript",
 )
+
+# Since psbt-v2 0.4.0 the signer guards against the segwit v0 fee attack: unless some input is
+# P2TR without ANYONECANPAY, every input must carry its full previous transaction. BIP 375 does
+# not ask for that, so a valid vector without it says nothing about the crate's BIP 375 support.
+FEE_POLICY_ERRORS = ("MissingNonWitnessUtxo",)
 
 
 class RustPsbt(Adapter):
@@ -191,6 +200,18 @@ class RustPsbt(Adapter):
                 case.id,
                 Outcome.SKIPPED,
                 reason=f"the crate rejects the vector's prevout data, which it checks ({reason})",
+                duration_s=took,
+            )
+        if (
+            outcome is Outcome.REFUSED
+            and case.expect is Expect.SIGN
+            and any(e in reason for e in FEE_POLICY_ERRORS)
+        ):
+            return Result(
+                case.id,
+                Outcome.SKIPPED,
+                reason="the crate wants every input's full previous transaction to rule out the "
+                f"segwit v0 fee attack, which BIP 375 does not require ({reason})",
                 duration_s=took,
             )
         if outcome is Outcome.SIGNED and case.expect is Expect.REFUSE and resp.get("psbt"):

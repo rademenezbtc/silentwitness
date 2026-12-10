@@ -133,35 +133,69 @@ fn run(req: Request) -> Response {
         };
     }
 
+    let psbt_inputs = psbt.inputs.len();
     let resolved = match psbt.try_resolve() {
         Ok(resolved) => resolved,
         Err(e) => return refused(format!("DetermineLockTimeError: {e:?}")),
     };
-    let mut signer = Signer::new(resolved);
-    let sigs = signer.session(|mut session| match session.signable_inputs() {
-        Ok(inputs) => Ok(session.get_all(&inputs, &keys, &secp)),
-        Err(errors) => Err(errors),
-    });
-    let sigs = match sigs {
-        Ok(sigs) => sigs,
-        Err(errors) => {
-            let first = errors
-                .iter()
-                .next()
-                .map(|(i, e)| format!("input {i}: {e:?}"));
-            return refused(format!("SignError: {}", first.unwrap_or_default()));
+    // Since psbt-v2 0.4.0 `Signer::new` refuses silent-payment outputs; the silent-payment
+    // constructor runs the BIP-375 signer checks itself and refuses an incomplete PSBT.
+    let signer = if has_sp {
+        match Signer::new_silent_payments(resolved) {
+            Ok(signer) => signer,
+            Err(e) => return refused(format!("NewSilentPaymentSignerError: {e:?}")),
+        }
+    } else {
+        match Signer::new(resolved) {
+            Ok(signer) => signer,
+            Err(e) => return refused(format!("SignError: {e:?}")),
         }
     };
-    let psbt = match signer.apply(sigs) {
-        Ok(signer) => signer.psbt(),
-        Err(e) => return refused(format!("SignError: {e:?}")),
+    // Every input must pass the crate's per-input checks (funding UTXO, script, taproot key,
+    // sighash), as `signable_inputs` required before 0.4.0.
+    let n = psbt_inputs;
+    if let Err(e) = signer.signing_all_unchecked() {
+        return refused(format!("SignError: {e:?}"));
+    }
+    // Sign the inputs this signer holds keys for (another party signs the rest), with the
+    // crate's fee-burn safety check on that set.
+    let mut ours = Vec::new();
+    let mut not_ours = Vec::new();
+    for i in 0..n {
+        match signer
+            .signing_set_unchecked([i])
+            .and_then(|set| set.sign(&keys, &secp))
+        {
+            Ok(_) => ours.push(i),
+            Err(e) => not_ours.push(format!("input {i}: {e:?}")),
+        }
+    }
+    // Nothing left to sign (an input can already carry its signature): return the PSBT as
+    // checked, as the harness did before 0.4.0.
+    let psbt = if ours.is_empty() {
+        signer.psbt()
+    } else {
+        let sigs = match signer
+            .signing_set(ours)
+            .and_then(|set| set.sign(&keys, &secp))
+        {
+            Ok(sigs) => sigs,
+            Err(e) => return refused(format!("SignError: {e:?}")),
+        };
+        match signer.apply(sigs) {
+            Ok(signer) => signer.psbt(),
+            Err(e) => return refused(format!("SignError: {e:?}")),
+        }
     };
 
     let signed = psbt.inputs.iter().any(|i| {
         !i.partial_sigs.is_empty() || i.tap_key_sig.is_some() || !i.tap_script_sigs.is_empty()
     });
     if !signed {
-        return refused("signer added no signatures");
+        return refused(format!(
+            "signer added no signatures ({})",
+            not_ours.join("; ")
+        ));
     }
     Response {
         outcome: "signed",
