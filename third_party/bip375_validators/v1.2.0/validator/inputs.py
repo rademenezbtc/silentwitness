@@ -88,8 +88,7 @@ def pubkey_from_eligible_input(input_map: BIP375PSBTMap, index: int) -> Optional
     Extract the public key from a PSBT input map if eligible for silent payments
 
     Returns a GE point (public key), or None if the input is not eligible.
-    Raises ValidationError for an eligible input with no usable key. index
-    names the input in errors.
+    Raises ValidationError for an eligible input with no usable key.
     """
     if not is_input_eligible(input_map, index):
         return None
@@ -111,7 +110,7 @@ def pubkey_from_eligible_input(input_map: BIP375PSBTMap, index: int) -> Optional
 
 
 def _public_key(pubkey: bytes, index: int) -> GE:
-    """Parse an input's public key, which must be a valid point"""
+    """Parse a public key, must be a valid point"""
     try:
         return GE.from_bytes(pubkey)
     except ValueError:
@@ -136,7 +135,7 @@ def _script_commits_to_pubkey(script_pubkey: bytes, pubkey: bytes) -> bool:
 def script_pubkey_from_psbt_input(
     input_map: BIP375PSBTMap, index: int
 ) -> Optional[bytes]:
-    """Extract scriptPubKey from PSBT input fields. index names the input in errors."""
+    """Extract scriptPubKey from PSBT input fields"""
     script_pubkey = None
 
     # Try WITNESS_UTXO first
@@ -179,12 +178,7 @@ def _parse_non_witness_utxo(
 
 
 def is_input_eligible(input_map: BIP375PSBTMap, index: int) -> bool:
-    """
-    Check if input is eligible for silent payments
-
-    Raises ValidationError, naming the input by index, when eligibility cannot
-    be determined.
-    """
+    """Check if input is eligible for silent payments"""
     script_pubkey = script_pubkey_from_psbt_input(input_map, index)
     if script_pubkey is None:
         raise ValidationError(f"Input {index} scriptPubKey could not be extracted")
@@ -202,22 +196,21 @@ def is_input_eligible(input_map: BIP375PSBTMap, index: int) -> bool:
         "50929b74c1a04954b78b4b6035e97a5e078a5a0f28ec96d547bfee9ace803ac0"
     )
     if is_p2tr(script_pubkey):
-        # PSBT_IN_TAP_INTERNAL_KEY and PSBT_IN_TAP_MERKLE_ROOT can only be trusted if
-        # they reproduce the output key in the scriptPubKey. Otherwise eligibility
-        # cannot be determined. A NUMS claim therefore needs PSBT_IN_TAP_MERKLE_ROOT,
-        # which BIP-371 makes optional.
-        if input_map.get(PSBT_IN_TAP_INTERNAL_KEY) == NUMS_H:
-            merkle_root = input_map.get(PSBT_IN_TAP_MERKLE_ROOT)
-            if merkle_root is None:
-                raise ValidationError(
-                    f"Input {index} P2TR NUMS internal key missing tap merkle root"
-                )
-            if len(merkle_root) != 32 or _taproot_output_key(
-                NUMS_H, merkle_root
-            ) != _p2tr_output_key(script_pubkey):
-                raise ValidationError(
-                    f"Input {index} P2TR NUMS internal key and merkle root do not match scriptPubKey"
-                )
+        # BIP-352 skips a P2TR input only when its internal key is the NUMS point.
+        # A NUMS PSBT_IN_TAP_INTERNAL_KEY counts only when, tweaked by
+        # PSBT_IN_TAP_MERKLE_ROOT, it reproduces the output key in the scriptPubKey.
+        # Otherwise the input stays eligible.
+        # Note: for complete coverage, consider also checking the control block in
+        # PSBT_IN_TAP_LEAF_SCRIPT. Without it, a NUMS input that has no merkle root
+        # fails closed, which may cause interop issues.
+        merkle_root = input_map.get(PSBT_IN_TAP_MERKLE_ROOT)
+        if (
+            input_map.get(PSBT_IN_TAP_INTERNAL_KEY) == NUMS_H
+            and merkle_root is not None
+            and len(merkle_root) == 32
+            and _taproot_output_key(NUMS_H, merkle_root)
+            == _p2tr_output_key(script_pubkey)
+        ):
             return False
 
     if is_p2sh(script_pubkey):
@@ -244,31 +237,38 @@ def _has_eligible_script_type(script_pubkey: bytes) -> bool:
     )
 
 
-def is_p2tr(script_pubkey: bytes) -> bool:
-    return len(script_pubkey) == 34 and script_pubkey == _p2tr_script(script_pubkey[2:])
+def is_p2tr(spk: bytes) -> bool:
+    if len(spk) != 34:
+        return False
+    # OP_1 OP_PUSHBYTES_32 <32 bytes>
+    return (spk[0] == 0x51) & (spk[1] == 0x20)
 
 
-def is_p2wpkh(script_pubkey: bytes) -> bool:
-    return len(script_pubkey) == 22 and script_pubkey == _p2wpkh_script(
-        script_pubkey[2:]
+def is_p2wpkh(spk: bytes) -> bool:
+    if len(spk) != 22:
+        return False
+    # OP_0 OP_PUSHBYTES_20 <20 bytes>
+    return (spk[0] == 0x00) & (spk[1] == 0x14)
+
+
+def is_p2sh(spk: bytes) -> bool:
+    if len(spk) != 23:
+        return False
+    # OP_HASH160 OP_PUSHBYTES_20 <20 bytes> OP_EQUAL
+    return (spk[0] == 0xA9) & (spk[1] == 0x14) & (spk[-1] == 0x87)
+
+
+def is_p2pkh(spk: bytes) -> bool:
+    if len(spk) != 25:
+        return False
+    # OP_DUP OP_HASH160 OP_PUSHBYTES_20 <20 bytes> OP_EQUALVERIFY OP_CHECKSIG
+    return (
+        (spk[0] == 0x76)
+        & (spk[1] == 0xA9)
+        & (spk[2] == 0x14)
+        & (spk[-2] == 0x88)
+        & (spk[-1] == 0xAC)
     )
-
-
-def is_p2sh(script_pubkey: bytes) -> bool:
-    return len(script_pubkey) == 23 and script_pubkey == _p2sh_script(
-        script_pubkey[2:22]
-    )
-
-
-def is_p2pkh(script_pubkey: bytes) -> bool:
-    return len(script_pubkey) == 25 and script_pubkey == _p2pkh_script(
-        script_pubkey[3:23]
-    )
-
-
-def _p2tr_script(output_key: bytes) -> bytes:
-    """OP_1 <32-byte x-only output key>"""
-    return bytes([0x51, 0x20]) + output_key
 
 
 def _p2pkh_script(pubkey_hash: bytes) -> bytes:
@@ -314,7 +314,7 @@ def _taproot_output_key(internal_key: bytes, merkle_root: bytes) -> Optional[byt
 
 
 def input_signatures(input_map: BIP375PSBTMap) -> List[Tuple[bytes, bool]]:
-    """Every signature an input carries, as (signature, is_schnorr) tuples"""
+    """Signatures in an input's PSBT signature fields as (signature, is_schnorr)"""
     sigs = [(sig, False) for _, sig in input_map.get_all_by_type(PSBT_IN_PARTIAL_SIG)]
     if PSBT_IN_TAP_KEY_SIG in input_map:
         sigs.append((input_map[PSBT_IN_TAP_KEY_SIG], True))
