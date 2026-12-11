@@ -10,7 +10,7 @@ does not match.
 | `bip341/wallet-test-vectors.json` | `bip-0341/` (sighash and tweak checks for the judge) |
 | `bip374/test_vectors_*_proof.csv` | `bip-0374/` (DLEQ) |
 | `bip375/v<version>/bip375_test_vectors.json` | `bip-0375/`, one folder per version (see below) |
-| `ext375/rust-psbt-pr425-bip375.json` | **not a BIP**: [rust-psbt PR #425](https://gitea.bitcoin.ninja/rust-bitcoin/rust-psbt/pulls/425) test data (commit `eb4ccb2`, `tests/data/bip375.json`), synced with an extended BIP-375 generator. rust-psbt's own test format. Used by the `ext375` suite only. |
+| `ext375/rust-psbt-pr425-bip375.json` | **not a BIP**: [rust-psbt PR #425](https://gitea.bitcoin.ninja/rust-bitcoin/rust-psbt/pulls/425) test data (commit `c191a41`, `tests/data/bip375.json`), synced with an extended BIP-375 generator. rust-psbt's own test format. Used by the `ext375` suite only. |
 
 BIP 376 vectors are not merged yet ([bips #2139](https://github.com/bitcoin/bips/pull/2139)).
 
