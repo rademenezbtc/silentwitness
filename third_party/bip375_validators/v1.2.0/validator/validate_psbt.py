@@ -52,7 +52,7 @@ def validate_psbt_structure(psbt: PSBT) -> None:
     - ECDH share and DLEQ proof keydata must be 33-byte scan keys
     - ECDH shares must be 33 bytes
     - DLEQ proofs must be 64 bytes
-    - Scan keys, ECDH shares and SP_V0_INFO keys must be valid points
+    - SP keys and ECDH shares must be valid points
     """
     # Check output requirements
     for i, output_map in enumerate(psbt.o):
@@ -87,77 +87,42 @@ def validate_psbt_structure(psbt: PSBT) -> None:
                 raise ValidationError(
                     f"Output {i} SP_V0_INFO has wrong length ({len(sp_info)} bytes, expected 66)"
                 )
+            validate_point(sp_info[:33], f"Output {i} SP_V0_INFO scan key")
+            validate_point(sp_info[33:], f"Output {i} SP_V0_INFO spend key")
 
-    # Validate ECDH share keydata and value lengths (global and per-input)
-    global_ecdh_shares = psbt.g.get_all_by_type(PSBT_GLOBAL_SP_ECDH_SHARE)
-    for scan_key, ecdh_share in global_ecdh_shares:
-        if len(scan_key) != 33:
-            raise ValidationError(
-                f"Global ECDH share scan key has wrong length ({len(scan_key)} bytes, expected 33)"
-            )
-        if len(ecdh_share) != 33:
-            raise ValidationError(
-                f"Global ECDH share has wrong length ({len(ecdh_share)} bytes, expected 33)"
-            )
-
-    for i, input_map in enumerate(psbt.i):
-        input_ecdh_shares = input_map.get_all_by_type(PSBT_IN_SP_ECDH_SHARE)
-        for scan_key, ecdh_share in input_ecdh_shares:
-            if len(scan_key) != 33:
-                raise ValidationError(
-                    f"Input {i} ECDH share scan key has wrong length ({len(scan_key)} bytes, expected 33)"
-                )
-            if len(ecdh_share) != 33:
-                raise ValidationError(
-                    f"Input {i} ECDH share has wrong length ({len(ecdh_share)} bytes, expected 33)"
-                )
-
-    # Validate DLEQ proof keydata and value lengths (global and per-input)
-    global_dleq_proofs = psbt.g.get_all_by_type(PSBT_GLOBAL_SP_DLEQ)
-    for scan_key, dleq_proof in global_dleq_proofs:
-        if len(scan_key) != 33:
-            raise ValidationError(
-                f"Global DLEQ proof scan key has wrong length ({len(scan_key)} bytes, expected 33)"
-            )
+    # Validate ECDH shares and DLEQ proofs (global and per-input)
+    for scan_key, ecdh_share in psbt.g.get_all_by_type(PSBT_GLOBAL_SP_ECDH_SHARE):
+        validate_point(scan_key, "Global ECDH share scan key")
+        validate_point(ecdh_share, "Global ECDH share value")
+    for scan_key, dleq_proof in psbt.g.get_all_by_type(PSBT_GLOBAL_SP_DLEQ):
+        validate_point(scan_key, "Global DLEQ proof scan key")
         if len(dleq_proof) != 64:
             raise ValidationError(
                 f"Global DLEQ proof has wrong length ({len(dleq_proof)} bytes, expected 64)"
             )
 
     for i, input_map in enumerate(psbt.i):
-        input_dleq_proofs = input_map.get_all_by_type(PSBT_IN_SP_DLEQ)
-        for scan_key, dleq_proof in input_dleq_proofs:
-            if len(scan_key) != 33:
-                raise ValidationError(
-                    f"Input {i} DLEQ proof scan key has wrong length ({len(scan_key)} bytes, expected 33)"
-                )
+        for scan_key, ecdh_share in input_map.get_all_by_type(PSBT_IN_SP_ECDH_SHARE):
+            validate_point(scan_key, f"Input {i} ECDH share scan key")
+            validate_point(ecdh_share, f"Input {i} ECDH share value")
+        for scan_key, dleq_proof in input_map.get_all_by_type(PSBT_IN_SP_DLEQ):
+            validate_point(scan_key, f"Input {i} DLEQ proof scan key")
             if len(dleq_proof) != 64:
                 raise ValidationError(
                     f"Input {i} DLEQ proof has wrong length ({len(dleq_proof)} bytes, expected 64)"
                 )
 
-    # Validate that every 33-byte key and ECDH share checked above is a valid point
-    points = []
-    for i, output_map in enumerate(psbt.o):
-        if PSBT_OUT_SP_V0_INFO in output_map:
-            sp_info = output_map[PSBT_OUT_SP_V0_INFO]
-            points.append((sp_info[:33], f"Output {i} SP_V0_INFO scan key"))
-            points.append((sp_info[33:], f"Output {i} SP_V0_INFO spend key"))
-    maps = [("Global", psbt.g, PSBT_GLOBAL_SP_ECDH_SHARE, PSBT_GLOBAL_SP_DLEQ)] + [
-        (f"Input {i}", input_map, PSBT_IN_SP_ECDH_SHARE, PSBT_IN_SP_DLEQ)
-        for i, input_map in enumerate(psbt.i)
-    ]
-    for context, psbt_map, ecdh_type, dleq_type in maps:
-        for scan_key, ecdh_share in psbt_map.get_all_by_type(ecdh_type):
-            points.append((scan_key, f"{context} ECDH share scan key"))
-            points.append((ecdh_share, f"{context} ECDH share"))
-        for scan_key, _ in psbt_map.get_all_by_type(dleq_type):
-            points.append((scan_key, f"{context} DLEQ proof scan key"))
-    for point, name in points:
-        try:
-            GE.from_bytes_compressed(point)
-        except ValueError:
-            raise ValidationError(f"{name} is not a valid point")
+
+def validate_point(point: bytes, name: str) -> None:
+    """Validate that a key or ECDH share is 33 bytes and a valid point"""
+    if len(point) != 33:
+        raise ValidationError(
+            f"{name} has wrong length ({len(point)} bytes, expected 33)"
+        )
+    try:
+        GE.from_bytes_compressed(point)
+    except ValueError:
+        raise ValidationError(f"{name} is not a valid point")
 
 
 def validate_ecdh_coverage(psbt: PSBT) -> None:
@@ -167,8 +132,7 @@ def validate_ecdh_coverage(psbt: PSBT) -> None:
 
     Checks:
     - Verify ECDH share coverage for each scan key associated with SP outputs
-    - The global ECDH share for that scan key must have a DLEQ proof and so
-      must every per-input share on an eligible input
+    - Every share must have a DLEQ proof, whether or not PSBT_OUT_SCRIPT is set.
     - If PSBT_OUT_SCRIPT is set, all eligible inputs must have ECDH coverage
     - DLEQ proofs must verify correctly
     """
@@ -213,10 +177,10 @@ def validate_ecdh_coverage(psbt: PSBT) -> None:
 
             validate_dleq_proof(A_sum, scan_key, ecdh_share, dleq_proof, "Global")
 
-        # Verify the DLEQ proof of every per-input share present, whether or not the
-        # output scripts are set yet: a Signer relies on them before it computes
-        # the scripts. Every eligible input must have a share once an output
-        # script is set, unless a global share covers them.
+        # A Signer verifies the other inputs' proofs before it computes the output
+        # scripts, so check the proof of every per-input share even when no script
+        # is set. Once one is set, every eligible input must also have a share,
+        # unless a global share covers them.
         require_coverage = scan_key_has_computed_output and not has_global_ecdh
         for i, input_map in enumerate(psbt.i):
             ecdh_share = input_map.get_by_key(PSBT_IN_SP_ECDH_SHARE, scan_key)
@@ -244,34 +208,15 @@ def validate_dleq_proof(
     scan_key: bytes,
     ecdh_share: bytes,
     dleq_proof: bytes,
-    context: str,
+    error_context: str,
 ) -> None:
-    """
-    Verify a DLEQ proof for silent payments. context names the proof in the error.
-
-    Checks:
-    - ECDH share and DLEQ proof lengths
-    - Verify DLEQ proof correctness
-    """
-    if len(ecdh_share) != 33:
-        raise ValidationError(
-            f"{context} DLEQ proof invalid: Invalid ECDH share length: {len(ecdh_share)} bytes (expected 33)"
-        )
-
-    if len(dleq_proof) != 64:
-        raise ValidationError(
-            f"{context} DLEQ proof invalid: Invalid DLEQ proof length: {len(dleq_proof)} bytes (expected 64)"
-        )
-
+    """Verify a DLEQ proof for silent payments"""
     B_scan = GE.from_bytes(scan_key)
     C_ecdh = GE.from_bytes(ecdh_share)
 
     # Verify DLEQ proof using BIP-374 reference
-    result = dleq_verify_proof(A, B_scan, C_ecdh, dleq_proof)
-    if not result:
-        raise ValidationError(
-            f"{context} DLEQ proof invalid: DLEQ proof verification failed"
-        )
+    if not dleq_verify_proof(A, B_scan, C_ecdh, dleq_proof):
+        raise ValidationError(f"{error_context} DLEQ proof verification failed")
 
 
 def is_segwit_v2_or_later(script_pubkey: bytes) -> bool:
@@ -290,7 +235,7 @@ def validate_input_eligibility(psbt: PSBT) -> None:
 
     Checks:
     - No segwit v>1 inputs when SP outputs present
-    - Verify SIGHASH_ALL when SP outputs are present
+    - Verify sighash type when SP outputs are present
     - No input is signed until every SP output has PSBT_OUT_SCRIPT
     - TX_MODIFIABLE Inputs/Outputs Modifiable flags are cleared once PSBT_OUT_SCRIPT
       is set for an SP output
@@ -310,19 +255,35 @@ def validate_input_eligibility(psbt: PSBT) -> None:
 
     # PSBT_IN_SIGHASH_TYPE is optional. If set, it must be SIGHASH_ALL 0x01, or
     # SIGHASH_DEFAULT 0x00 on a taproot input. BIP-341 defines SIGHASH_DEFAULT
-    # as equivalent to SIGHASH_ALL.
+    # to sign over the whole transaction just as SIGHASH_ALL does.
     for i, input_map in enumerate(psbt.i):
         if PSBT_IN_SIGHASH_TYPE in input_map:
             sighash = input_map[PSBT_IN_SIGHASH_TYPE]
-            if not sighash:
-                raise ValidationError(f"Input {i} has empty PSBT_IN_SIGHASH_TYPE")
+            if len(sighash) != 4:
+                raise ValidationError(
+                    f"Input {i} PSBT_IN_SIGHASH_TYPE has wrong length ({len(sighash)} bytes, expected 4)"
+                )
             sighash_type = int.from_bytes(sighash, "little")
             if sighash_type != 0x01 and not (
                 sighash_type == 0x00
                 and is_p2tr(script_pubkey_from_psbt_input(input_map, i) or b"")
             ):
                 raise ValidationError(
-                    f"Input {i} uses non-SIGHASH_ALL (0x{sighash_type:02x}) with silent payments"
+                    f"Input {i} PSBT_IN_SIGHASH_TYPE is non-SIGHASH_ALL (0x{sighash_type:02x}) with silent payments"
+                )
+
+    # Check the sighash type of every PSBT_IN_PARTIAL_SIG, PSBT_IN_TAP_KEY_SIG and
+    # PSBT_IN_TAP_SCRIPT_SIG, whether or not PSBT_IN_SIGHASH_TYPE is set. A 64-byte
+    # Schnorr signature is SIGHASH_DEFAULT.
+    for i, input_map in enumerate(psbt.i):
+        for sig, is_schnorr in input_signatures(input_map):
+            if is_schnorr:
+                valid = len(sig) == 64 or (len(sig) == 65 and sig[-1] == 0x01)
+            else:
+                valid = len(sig) > 0 and sig[-1] == 0x01
+            if not valid:
+                raise ValidationError(
+                    f"Input {i} has a non-SIGHASH_ALL signature (0x{sig[-1:].hex()}) with silent payments"
                 )
 
     # A Signer must not add a signature until every SP output has PSBT_OUT_SCRIPT
@@ -330,24 +291,15 @@ def validate_input_eligibility(psbt: PSBT) -> None:
         PSBT_OUT_SP_V0_INFO in om and PSBT_OUT_SCRIPT not in om for om in psbt.o
     )
     for i, input_map in enumerate(psbt.i):
-        signatures = input_signatures(input_map)
-        if missing_sp_script and signatures:
+        if missing_sp_script and input_signatures(input_map):
             raise ValidationError(
                 f"Input {i} is signed before every silent payment output has PSBT_OUT_SCRIPT"
             )
-        # Check the sighash type of every PSBT_IN_PARTIAL_SIG, PSBT_IN_TAP_KEY_SIG and
-        # PSBT_IN_TAP_SCRIPT_SIG, whether or not PSBT_IN_SIGHASH_TYPE is set. A 64-byte
-        # Schnorr signature is SIGHASH_DEFAULT.
-        for sig, is_schnorr in signatures:
-            if not _signs_sighash_all(sig, is_schnorr):
-                raise ValidationError(
-                    f"Input {i} has a non-SIGHASH_ALL signature (0x{sig[-1:].hex()}) with silent payments"
-                )
 
     tx_modifiable = psbt.g.get(PSBT_GLOBAL_TX_MODIFIABLE)
     flags = tx_modifiable[0] if tx_modifiable else 0
 
-    # Inputs/Outputs Modifiable must be False once PSBT_OUT_SCRIPT is set for an SP output
+    # Inputs/Outputs Modifiable flags must be False once PSBT_OUT_SCRIPT is set for an SP output
     if flags & 0x03:
         for i, output_map in enumerate(psbt.o):
             if PSBT_OUT_SP_V0_INFO in output_map and PSBT_OUT_SCRIPT in output_map:
@@ -355,15 +307,6 @@ def validate_input_eligibility(psbt: PSBT) -> None:
                     f"Output {i} has PSBT_OUT_SCRIPT set for silent payments output but "
                     "PSBT_GLOBAL_TX_MODIFIABLE Inputs/Outputs Modifiable flags not cleared"
                 )
-
-
-def _signs_sighash_all(sig: bytes, is_schnorr: bool) -> bool:
-    """True if a signature uses SIGHASH_ALL, or SIGHASH_DEFAULT for a BIP-340
-    signature. A 64-byte signature encodes SIGHASH_DEFAULT by omitting the
-    type byte."""
-    if is_schnorr:
-        return len(sig) == 64 or (len(sig) == 65 and sig[-1] == 0x01)
-    return len(sig) > 0 and sig[-1] == 0x01
 
 
 def validate_output_scripts(psbt: PSBT) -> None:
